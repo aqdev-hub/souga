@@ -265,10 +265,10 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('مرحباً بعودتك 👋',
                 style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, color: colors.textPrimary)),
-            const SizedBox(height: 4),
+            const AuthGap(4),
             Text('سجّل دخولك لمتابعة طلباتك والتسوق',
                 style: TextStyle(fontSize: 14, color: colors.textSecondary)),
-            const SizedBox(height: 22),
+            const AuthGap(22),
 
             TextFormField(
               controller: _emailCtrl,
@@ -280,7 +280,7 @@ class _LoginScreenState extends State<LoginScreen> {
               onFieldSubmitted: (_) => _passFocus.requestFocus(),
               decoration: const InputDecoration(
                 labelText: 'البريد الإلكتروني',
-                prefixIcon: Icon(Icons.mail_outline_rounded),
+                prefixIcon: Icon(Icons.mail_outline_rounded, size: 27),
               ),
               validator: (v) {
                 final val = v?.trim() ?? '';
@@ -289,7 +289,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 return null;
               },
             ),
-            const SizedBox(height: 14),
+            const AuthGap(14),
 
             TextFormField(
               controller: _passCtrl,
@@ -302,10 +302,10 @@ class _LoginScreenState extends State<LoginScreen> {
               onFieldSubmitted: (_) => _login(),
               decoration: InputDecoration(
                 labelText: 'كلمة المرور',
-                prefixIcon: const Icon(Icons.lock_outline_rounded),
+                prefixIcon: const Icon(Icons.lock_outline_rounded, size: 27),
                 suffixIcon: IconButton(
                   tooltip: _obscure ? 'إظهار كلمة المرور' : 'إخفاء كلمة المرور',
-                  icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                  icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 27),
                   onPressed: () => setState(() => _obscure = !_obscure),
                 ),
               ),
@@ -316,36 +316,42 @@ class _LoginScreenState extends State<LoginScreen> {
               },
             ),
 
+            // المرجع: الرابط على الطرف المقابل (يسار الشاشة في RTL) بلون وردي-قرمزي مشبع
             Align(
-              alignment: AlignmentDirectional.centerStart,
+              alignment: AlignmentDirectional.centerEnd,
               child: TextButton(
                 onPressed: anyBusy ? null : () => Navigator.push(
                   context, MaterialPageRoute(builder: (_) => const ForgotPasswordScreen())),
+                style: TextButton.styleFrom(
+                  foregroundColor: authLinkColor(context),
+                  overlayColor: colors.primary,
+                  textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
                 child: const Text('نسيت كلمة المرور؟'),
               ),
             ),
-            const SizedBox(height: 2),
+            const AuthGap(2),
 
             AuthPrimaryButton(
               label: 'تسجيل الدخول',
               busy: _emailBusy,
               onPressed: anyBusy ? null : _login,
             ),
-            const SizedBox(height: 18),
+            const AuthGap(18),
             const AuthOrDivider(),
-            const SizedBox(height: 18),
+            const AuthGap(18),
 
             AuthOutlineButton(
               busy: _googleBusy,
               onPressed: anyBusy ? null : _loginWithGoogle,
-              leading: const SizedBox(width: 24, height: 24, child: CustomPaint(painter: _GoogleLogoPainter())),
+              leading: const SizedBox(width: 30, height: 30, child: CustomPaint(painter: _GoogleLogoPainter())),
               label: _googleBusy ? 'جاري الاتصال بجوجل…' : 'المتابعة بحساب جوجل',
             ),
-            const SizedBox(height: 6),
+            const AuthGap(6),
 
             TextButton.icon(
               onPressed: anyBusy ? null : () => context.read<AuthProvider>().loginAsGuest(),
-              icon: Icon(Icons.person_rounded, size: 22, color: colors.primaryLight),
+              icon: Icon(Icons.person_rounded, size: 26, color: authLinkColor(context)),
               label: const Text('تصفّح بدون تسجيل', style: TextStyle(fontSize: 15)),
               style: TextButton.styleFrom(foregroundColor: colors.textPrimary, overlayColor: colors.primary, side: BorderSide.none),
             ),

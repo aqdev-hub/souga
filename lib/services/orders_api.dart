@@ -76,6 +76,50 @@ class OrdersApi {
     }
   }
 
+  static Future<OrdersApiResult> _get(
+    String path, {
+    Map<String, String>? query,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    try {
+      final headers = await ApiClient.authHeaders();
+      if (!headers.containsKey('Authorization')) {
+        return OrdersApiResult.failure('unauthorized', 'يجب تسجيل الدخول أولاً.');
+      }
+      final uri = Uri.parse('$_base$path').replace(queryParameters: query);
+      final res = await http.get(uri, headers: headers).timeout(timeout);
+      Map<String, dynamic> json = {};
+      try {
+        final d = jsonDecode(utf8.decode(res.bodyBytes));
+        if (d is Map<String, dynamic>) json = d;
+      } catch (_) {}
+      if (res.statusCode >= 200 && res.statusCode < 300 && json['success'] == true) {
+        return OrdersApiResult.success(json);
+      }
+      if (res.statusCode == 404 && json['error'] == null) {
+        return OrdersApiResult.failure(
+            'server_outdated', 'الخادم لم يُحدَّث بعد. حاول لاحقاً.');
+      }
+      final msg = (json['message'] ?? ApiClient.friendlyAuthError(res.statusCode)).toString();
+      return OrdersApiResult.failure((json['error'] ?? 'error').toString(), msg, json);
+    } on TimeoutException {
+      return OrdersApiResult.failure('timeout', 'انتهت مهلة الاتصال بالخادم.');
+    } catch (e) {
+      debugPrint('[OrdersApi] $path error: $e');
+      return OrdersApiResult.failure('network', 'تعذّر الاتصال بالخادم. تحقق من الشبكة.');
+    }
+  }
+
+  /// بحث منتجات مقيّد بالتاجر على السيرفر (التاجر: منتجاته فقط، المدير: أي منتج).
+  /// يُعيد data['products'] = [{id,name,image,price,currencySymbol,sellerId,sellerName}].
+  static Future<OrdersApiResult> searchScopedProducts(String q, {String sellerId = ''}) =>
+      _get('/products/search-scoped', query: {'q': q, if (sellerId.isNotEmpty) 'sellerId': sellerId});
+
+  /// المدير: ترحيل productIds للطلبات القديمة (dryRun افتراضياً).
+  static Future<OrdersApiResult> adminBackfillProductIds({bool dryRun = true, String cursor = ''}) =>
+      _post('/admin/orders/backfill-product-ids',
+          {'dryRun': dryRun, if (cursor.isNotEmpty) 'cursor': cursor});
+
   // ── المشتري ──────────────────────────────────────────────────────────────
   static Future<OrdersApiResult> create({
     required String idempotencyKey,

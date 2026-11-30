@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- ✅ زر «موقعي الحالي» في إتمام الطلب -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
 <queries>
     <!-- للسماح بفتح روابط http/https (مطلوب لزر التحديث) -->
     <intent>

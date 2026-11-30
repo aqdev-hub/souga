@@ -1,5 +1,7 @@
 // lib/models/order_model.dart
 
+import '../utils/currencies.dart' show normalizeCurrencySymbol;
+
 class OrderItem {
   final String productId;
   final String name;
@@ -311,7 +313,8 @@ class OrderModel {
       createdAt: _dt(map['createdAt']) ?? DateTime.fromMillisecondsSinceEpoch(0),
       hasCreatedAt: _dt(map['createdAt']) != null,
       currencyCode:   (map['currencyCode']   ?? 'SAR').toString(),
-      currencySymbol: (map['currencySymbol'] ?? 'ر.س').toString(),
+      currencySymbol: normalizeCurrencySymbol(
+          (map['currencyCode'] ?? 'SAR').toString(), (map['currencySymbol'] ?? 'ر.س').toString()),
       subtotal: map['subtotal'] != null ? d(map['subtotal']) : total,
       shippingFee: d(map['shippingFee']),
       paymentStatus: (map['paymentStatus'] ?? '').toString(),

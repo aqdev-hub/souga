@@ -1,6 +1,7 @@
 // lib/screens/customer/checkout_screen.dart
 
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../models/order_model.dart';
@@ -9,6 +10,8 @@ import '../../providers/cart_provider.dart';
 import '../../services/orders_api.dart';
 import '../../utils/app_colors.dart';
 import '../../utils/order_ui.dart';
+import '../../services/purchase_guide_flow.dart';
+import '../../widgets/purchase_guide.dart';
 import 'payment_proof_screen.dart';
 
 class CheckoutScreen extends StatefulWidget {
@@ -27,6 +30,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   // ✅ موقع المشتري من الخريطة "lat,lng"
   String _locationLatLng = '';
+  bool _locating = false;
 
   // ✅ دورة الشراء: إعدادات الطلبات + طريقة الدفع + مفتاح عدم التكرار
   OrdersConfig _config = const OrdersConfig();
@@ -41,6 +45,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       _nameCtrl.text = user.name;
       _phoneCtrl.text = user.phone;
     }
+    // ✅ إرشاد الشراء: تحديث الخطوة المستهدفة أثناء تعبئة الحقول
+    _nameCtrl.addListener(_onFormChanged);
+    _addressCtrl.addListener(_onFormChanged);
     OrdersConfig.load().then((c) {
       if (!mounted) return;
       setState(() {
@@ -50,8 +57,23 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     });
   }
 
+  void _onFormChanged() {
+    if (mounted && PurchaseGuideFlow.instance.running) setState(() {});
+  }
+
+  /// الحقل/الزر المستهدف حالياً بالإرشاد: أول حقل إلزامي فارغ ثم زر التأكيد.
+  /// (الهاتف والموقع والملاحظات اختيارية ← لا يُوجَّه إليها.)
+  String get _guideTarget {
+    if (!PurchaseGuideFlow.instance.running) return '';
+    if (_nameCtrl.text.trim().isEmpty) return 'name';
+    if (_addressCtrl.text.trim().isEmpty) return 'address';
+    return 'confirm';
+  }
+
   @override
   void dispose() {
+    _nameCtrl.removeListener(_onFormChanged);
+    _addressCtrl.removeListener(_onFormChanged);
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
     _addressCtrl.dispose();
@@ -67,6 +89,51 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
     if (!mounted) return;
     _showCoordinatesDialog();
+  }
+
+  // ── موقعي الحالي: يُفعّل الإذن ويحفظ الإحداثيات تلقائياً في الطلب ────────
+  Future<void> _useCurrentLocation() async {
+    if (_locating) return;
+    final messenger = ScaffoldMessenger.of(context);
+    void msg(String t, {bool error = false}) {
+      if (!mounted) return;
+      messenger.showSnackBar(OrderUi.snack(context, t, error: error));
+    }
+
+    setState(() => _locating = true);
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        msg('خدمة الموقع (GPS) مغلقة — فعّلها من إعدادات جهازك ثم أعد المحاولة.', error: true);
+        return;
+      }
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.denied) {
+        msg('لم يتم منح إذن الموقع. يمكنك اختيار الموقع من الخريطة بدلاً من ذلك.', error: true);
+        return;
+      }
+      if (perm == LocationPermission.deniedForever) {
+        msg('إذن الموقع مرفوض نهائياً — فعّله من إعدادات التطبيق، أو اختر من الخريطة.', error: true);
+        await Geolocator.openAppSettings();
+        return;
+      }
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      if (!mounted) return;
+      setState(() => _locationLatLng =
+          '${pos.latitude.toStringAsFixed(6)},${pos.longitude.toStringAsFixed(6)}');
+      msg('✅ تم تحديد موقعك الحالي وحفظه مع الطلب');
+    } catch (_) {
+      msg('تعذّر تحديد موقعك الآن. حاول مجدداً أو اختر من الخريطة.', error: true);
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
   }
 
   void _showCoordinatesDialog() {
@@ -129,6 +196,24 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
+  Widget _locBtn(SougaColors colors,
+      {required VoidCallback? onPressed,
+      required Widget icon,
+      required String label,
+      required Color color}) {
+    return OutlinedButton.icon(
+      onPressed: onPressed,
+      icon: icon,
+      label: Text(label,
+          maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: color, fontSize: 13)),
+      style: OutlinedButton.styleFrom(
+        side: BorderSide(color: color),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+      ),
+    );
+  }
+
   /// عدد البائعين المختلفين في السلة (يحدد أهلية الدفع عند الاستلام).
   int _sellerCount(CartProvider cart) =>
       cart.items.map((i) => i.sellerId).toSet().length;
@@ -179,6 +264,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
     _idemKey = OrdersApi.newIdempotencyKey();
     cart.clearCart();
+    PurchaseGuideFlow.instance.stop(); // انتهى الشراء ← يتوقف الإرشاد
 
     final payments = (res.data['payments'] as List? ?? const [])
         .map((e) => (e as Map)['id'].toString())
@@ -321,43 +407,74 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             const _SectionTitle(
                 title: 'معلومات التوصيل', icon: Icons.local_shipping_outlined),
             const SizedBox(height: 12),
-            TextFormField(
-              controller: _nameCtrl,
-              decoration: const InputDecoration(
-                labelText: 'الاسم الكامل',
-                prefixIcon: Icon(Icons.person_outlined),
+            PurchaseGuide(
+              active: _guideTarget == 'name',
+              reserveBand: PurchaseGuideFlow.instance.running,
+              ring: GuideRing.fit,
+              hint: 'ابدأ بكتابة اسمك',
+              child: TextFormField(
+                controller: _nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'الاسم الكامل',
+                  prefixIcon: Icon(Icons.person_outlined),
+                ),
+                validator: (v) =>
+                    v == null || v.trim().isEmpty ? 'أدخل الاسم' : null,
               ),
-              validator: (v) =>
-                  v == null || v.trim().isEmpty ? 'أدخل الاسم' : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _phoneCtrl,
               keyboardType: TextInputType.phone,
               decoration: const InputDecoration(
-                labelText: 'رقم الهاتف',
+                labelText: 'رقم الهاتف (اختياري)',
                 prefixIcon: Icon(Icons.phone_outlined),
               ),
-              validator: (v) =>
-                  v == null || v.trim().isEmpty ? 'أدخل رقم الهاتف' : null,
+              // ✅ اختياري: يُتحقق من الصيغة فقط إن أُدخل (يطابق تحقق السيرفر).
+              validator: (v) {
+                final t = (v ?? '').trim();
+                if (t.isEmpty) return null;
+                return RegExp(r'^[+0-9 ()-]{7,20}$').hasMatch(t) ? null : 'رقم الهاتف غير صالح';
+              },
             ),
             const SizedBox(height: 12),
             const Text('عنوان التوصيل',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
             const SizedBox(height: 8),
-            TextFormField(
-              controller: _addressCtrl,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'العنوان بالتفصيل',
-                prefixIcon: Icon(Icons.location_on_outlined),
-                hintText: 'المنطقة، الشارع، رقم المبنى...',
+            PurchaseGuide(
+              active: _guideTarget == 'address',
+              reserveBand: PurchaseGuideFlow.instance.running,
+              ring: GuideRing.fit,
+              hint: 'اكتب عنوان التوصيل',
+              child: TextFormField(
+                controller: _addressCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'العنوان بالتفصيل',
+                  prefixIcon: Icon(Icons.location_on_outlined),
+                  hintText: 'المنطقة، الشارع، رقم المبنى...',
+                ),
+                validator: (v) =>
+                    v == null || v.trim().isEmpty ? 'أدخل العنوان' : null,
               ),
-              validator: (v) =>
-                  v == null || v.trim().isEmpty ? 'أدخل العنوان' : null,
             ),
             const SizedBox(height: 8),
-            OutlinedButton.icon(
+            Row(children: [
+              Expanded(
+                child: _locBtn(
+                  colors,
+                  onPressed: _locating ? null : _useCurrentLocation,
+                  icon: _locating
+                      ? const SizedBox(
+                          width: 16, height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : Icon(Icons.my_location_rounded, color: colors.primary, size: 20),
+                  label: 'موقعي الحالي',
+                  color: colors.primary,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: OutlinedButton.icon(
               onPressed: _pickLocationOnMap,
               icon: Icon(
                 _locationLatLng.isNotEmpty
@@ -369,8 +486,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
               label: Text(
                 _locationLatLng.isNotEmpty
-                    ? '✅ تم تحديد الموقع — اضغط لتغييره'
-                    : '📍 تحديد موقعك على الخريطة (اختياري)',
+                    ? '✅ تم تحديد الموقع — تغيير'
+                    : '📍 من الخريطة (اختياري)',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: _locationLatLng.isNotEmpty
                       ? colors.success
@@ -386,7 +505,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ),
                 padding: const EdgeInsets.symmetric(vertical: 10),
               ),
-            ),
+            ) ),
+            ]),
+            if (_locationLatLng.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('الموقع المحفوظ: $_locationLatLng',
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(fontSize: 11.5, color: colors.textSecondary)),
+              ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _notesCtrl,
@@ -479,7 +606,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ],
             ..._totalsRows(cart, colors),
             const SizedBox(height: 24),
-            ElevatedButton(
+            PurchaseGuide(
+              active: _guideTarget == 'confirm',
+              reserveBand: PurchaseGuideFlow.instance.running,
+              ring: GuideRing.fit,
+              hint: 'ممتاز! اضغط لتأكيد الطلب',
+              child: ElevatedButton(
               onPressed: _isLoading ? null : _confirmOrder,
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size(double.infinity, 52),
@@ -497,6 +629,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           ? 'تأكيد الطلب ومتابعة الدفع'
                           : 'تأكيد الطلب',
                       style: const TextStyle(fontSize: 16)),
+            ),
             ),
             const SizedBox(height: 16),
           ],

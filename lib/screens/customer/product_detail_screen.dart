@@ -22,6 +22,7 @@ import '../../services/imagekit_service.dart';
 import '../../utils/app_colors.dart';
 import '../../widgets/product_card.dart';
 import '../../widgets/purchase_guide.dart';
+import '../../services/purchase_guide_flow.dart';
 import '../../widgets/product/product_gallery_view.dart';
 import '../../widgets/product/product_gallery_thumbnail_bar.dart';
 import '../../services/chat_service.dart';
@@ -41,8 +42,7 @@ class ProductDetailScreen extends StatefulWidget {
 
 enum _GuideStep { none, options, purchase }
 
-class _ProductDetailScreenState extends State<ProductDetailScreen>
-    with SingleTickerProviderStateMixin {
+class _ProductDetailScreenState extends State<ProductDetailScreen> {
   // ✅ محرك المعرض الجديد — يحل محل _imgIndex اليدوي القديم بالكامل.
   // يعمل تلقائياً مع أي منتج (قديم بصورة واحدة، أو جديد بفيديو/متغيرات)
   // عبر product.effectiveGallery المبني في ProductModel نفسه.
@@ -54,8 +54,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
   // تُطابق أي SKU حقيقي في subcollection variants).
   ProductVariantModel? _selectedVariant;
 
-  // ✅ إرشاد الشراء (7.3): AnimationController واحد فقط يُحرَّر في dispose.
-  late final AnimationController _guideCtrl;
+  // ✅ إرشاد الشراء (7.3): المحرّك (AnimationController) داخل PurchaseGuide نفسه.
   final GlobalKey _optionsKey = GlobalKey();
   final GlobalKey _buyKey = GlobalKey();
   /// هل اختار المستخدم خياراً بنفسه؟ (الاختيار الافتراضي المسبق لا يُحتسب.)
@@ -67,12 +66,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
   void _setGuide(_GuideStep step) {
     if (_guideStep == step) return;
     setState(() => _guideStep = step);
-    final reduce = MediaQuery.of(context).disableAnimations;
-    if (step == _GuideStep.none || reduce) {
-      _guideCtrl.stop();
-    } else if (!_guideCtrl.isAnimating) {
-      _guideCtrl.repeat();
-    }
   }
 
   void _scrollTo(GlobalKey k) {
@@ -88,6 +81,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
 
   /// محاولة شراء/إضافة قبل أي اختيار من المستخدم → الخطوة الأولى من الإرشاد.
   void _guideToOptions() {
+    // يبدأ الإرشاد العام: يستمر بعد هذه الشاشة حتى نجاح الطلب.
+    PurchaseGuideFlow.instance.start();
     _setGuide(_GuideStep.options);
     _scrollTo(_optionsKey);
   }
@@ -152,7 +147,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
   void initState() {
     super.initState();
     _galleryController = ProductGalleryController(product: widget.product);
-    _guideCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200));
     // ✅ منتج بلا أي تقييمات → توليد 10 تقييمات تمهيدية ذكية في الخلفية.
     // صامت تماماً من منظور المستخدم؛ الخادم يضمن عدم التكرار حتى لو فتح
     // عدة مستخدمين نفس المنتج في نفس اللحظة تقريباً، وتغطي هذه الخطوة
@@ -165,7 +159,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
   @override
   void dispose() {
     _galleryController.dispose();
-    _guideCtrl.dispose();
     super.dispose();
   }
 
@@ -350,7 +343,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
             PurchaseGuide(
               key: _optionsKey,
               active: _guideStep == _GuideStep.options,
-              animation: _guideCtrl,
               ring: GuideRing.optionsCircle,
               hint: 'اختر الخيارات أولاً',
               child: _VariantSelectorSection(
@@ -430,7 +422,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
               key: _buyKey,
               // الخطوة 2 لا تظهر إن كانت التركيبة المختارة غير قابلة للشراء.
               active: _guideStep == _GuideStep.purchase && _canPurchase,
-              animation: _guideCtrl,
               ring: GuideRing.buyButton,
               hint: 'ممتاز! الآن أكمل الشراء',
               child: _PurchaseButtonsRow(

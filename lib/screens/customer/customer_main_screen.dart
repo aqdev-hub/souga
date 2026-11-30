@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/cart_provider.dart';
+import '../../widgets/purchase_guide.dart';
+import '../../services/purchase_guide_flow.dart';
 import '../../services/chat_service.dart';
 import '../../utils/app_colors.dart';
 import 'home_screen.dart';
@@ -59,10 +61,20 @@ class _CustomerMainScreenState extends State<CustomerMainScreen> {
             label:        'بحث',
           ),
           NavigationDestination(
-            icon: Badge(
-              isLabelVisible: cartCount > 0,
-              label: Text('$cartCount'),
-              child: const Icon(Icons.shopping_cart_outlined),
+            icon: ListenableBuilder(
+              listenable: PurchaseGuideFlow.instance,
+              builder: (context, child) => PurchaseGuide(
+                // ✅ إرشاد الشراء: توجيه إلى تبويب السلة بعد الإضافة
+                active: PurchaseGuideFlow.instance.running && cartCount > 0 && _selectedIndex != 2,
+                noBand: true,
+                ring: GuideRing.fit,
+                child: child!,
+              ),
+              child: Badge(
+                isLabelVisible: cartCount > 0,
+                label: Text('$cartCount'),
+                child: const Icon(Icons.shopping_cart_outlined),
+              ),
             ),
             selectedIcon: Badge(
               isLabelVisible: cartCount > 0,

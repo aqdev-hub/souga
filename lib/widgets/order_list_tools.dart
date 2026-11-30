@@ -201,17 +201,28 @@ class OrderProductsPreview extends StatelessWidget {
   final int maxRows;
   /// يُبرز خيارات التركيبة بلون التطبيق (يفيد البائع في تجهيز الطلب).
   final bool emphasizeVariants;
+  /// منتج مُصفّى عليه: يُبرز سطره (يفيد الطلبات متعددة المنتجات) ويُعرض أولاً.
+  final String? highlightProductId;
   const OrderProductsPreview({
     super.key,
     required this.order,
     this.maxRows = 3,
     this.emphasizeVariants = false,
+    this.highlightProductId,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final shown = order.products.take(maxRows).toList();
+    // المنتج المُصفّى عليه أولاً (ترتيب ثابت للباقي) ثم نقتطع حسب maxRows.
+    final hid = highlightProductId;
+    final sorted = hid == null
+        ? order.products
+        : [
+            ...order.products.where((p) => p.productId == hid),
+            ...order.products.where((p) => p.productId != hid),
+          ];
+    final shown = sorted.take(maxRows).toList();
     final more = order.products.length - shown.length;
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -219,8 +230,17 @@ class OrderProductsPreview extends StatelessWidget {
         Builder(builder: (context) {
           final p = shown[i];
           final tag = 'order-img-${order.id}-$i';
-          return Padding(
-          padding: const EdgeInsets.only(bottom: 8),
+          final hl = hid != null && p.productId == hid;
+          return Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: hl ? const EdgeInsets.all(6) : EdgeInsets.zero,
+          decoration: hl
+              ? BoxDecoration(
+                  color: colors.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: colors.primary.withValues(alpha: 0.6), width: 1.4),
+                )
+              : null,
           child: Row(children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
@@ -244,6 +264,12 @@ class OrderProductsPreview extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (hl)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Text('المنتج المصفّى عليه',
+                        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: colors.primary)),
+                  ),
                 Text(p.name,
                     maxLines: 2, overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),

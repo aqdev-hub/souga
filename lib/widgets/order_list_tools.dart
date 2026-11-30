@@ -13,6 +13,7 @@ import '../utils/app_colors.dart';
 import '../utils/search_text.dart';
 import 'product/product_gallery_view.dart' show ProductImageFrame;
 import '../utils/currencies.dart';
+import 'order_image_viewer.dart';
 
 enum OrderSort { newest, oldest, amountHigh, amountLow, status }
 
@@ -214,18 +215,29 @@ class OrderProductsPreview extends StatelessWidget {
     final more = order.products.length - shown.length;
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      for (final p in shown)
-        Padding(
+      for (var i = 0; i < shown.length; i++)
+        Builder(builder: (context) {
+          final p = shown[i];
+          final tag = 'order-img-${order.id}-$i';
+          return Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Row(children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: p.image.isNotEmpty
-                  ? ProductImageFrame(
-                      url: ImageKitService.thumbnailUrl(p.image),
-                      width: 54, height: 54,
-                      blurBackdrop: false, memCacheWidth: 160,
-                      fallback: _ph(colors),
+                  // ✅ نقر على الصورة = عارض تفاعلي (Hero + تكبير). بلا صورة = لا نقر.
+                  ? GestureDetector(
+                      onTap: () => showOrderImageViewer(context,
+                          url: p.image, heroTag: tag, caption: p.name),
+                      child: Hero(
+                        tag: tag,
+                        child: ProductImageFrame(
+                          url: ImageKitService.thumbnailUrl(p.image),
+                          width: 54, height: 54,
+                          blurBackdrop: false, memCacheWidth: 160,
+                          fallback: _ph(colors),
+                        ),
+                      ),
                     )
                   : _ph(colors),
             ),
@@ -250,7 +262,8 @@ class OrderProductsPreview extends StatelessWidget {
               ]),
             ),
           ]),
-        ),
+        );
+        }),
       if (more > 0)
         Text('+ $more منتجات أخرى في هذا الطلب',
             style: TextStyle(fontSize: 12, color: colors.textSecondary, fontWeight: FontWeight.w600)),

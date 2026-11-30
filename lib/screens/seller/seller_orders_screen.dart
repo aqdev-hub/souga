@@ -15,6 +15,8 @@ import '../../services/chat_service.dart';
 import '../../services/orders_api.dart';
 import '../../utils/app_colors.dart';
 import '../../utils/order_ui.dart';
+import '../../widgets/order_date_line.dart';
+import '../../widgets/order_list_tools.dart';
 import '../shared/chat_screen.dart';
 import 'delivery_scan_screen.dart';
 
@@ -441,6 +443,8 @@ class _SellerOrderCardState extends State<_SellerOrderCard> {
                   style: TextStyle(color: sc, fontSize: 12, fontWeight: FontWeight.bold)),
             ),
           ]),
+          const SizedBox(height: 6),
+          OrderDateLine(order: o),
           const SizedBox(height: 8),
           Row(children: [
             Icon(Icons.person_outlined, size: 14, color: colors.textSecondary),
@@ -453,22 +457,8 @@ class _SellerOrderCardState extends State<_SellerOrderCard> {
             Text(o.customerPhone, style: TextStyle(color: colors.textSecondary, fontSize: 13)),
           ]),
           const SizedBox(height: 6),
-          // ✅ Variant-aware: خيارات التركيبة المشتراة (Snapshot ثابت وقت الطلب)
-          ...o.products.map((p) => Padding(
-            padding: const EdgeInsets.only(bottom: 2),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('• ${p.name} × ${p.quantity}',
-                  style: TextStyle(fontSize: 13, color: colors.textSecondary)),
-              if (p.variantOptions != null && p.variantOptions!.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: Text(
-                    p.variantOptions!.entries.map((e) => '${e.key}: ${e.value}').join(' • '),
-                    style: TextStyle(fontSize: 11, color: colors.primary, fontWeight: FontWeight.w600),
-                  ),
-                ),
-            ]),
-          )),
+          // ✅ صورة الخيار المشترى + خياراته (Snapshot ثابت وقت الطلب)
+          OrderProductsPreview(order: o, maxRows: 50, emphasizeVariants: true),
           const SizedBox(height: 8),
           if (o.shippingAddress.address.isNotEmpty) ...[
             Row(children: [

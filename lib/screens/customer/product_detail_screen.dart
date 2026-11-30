@@ -21,6 +21,7 @@ import '../../services/reviews_service.dart';
 import '../../services/imagekit_service.dart';
 import '../../utils/app_colors.dart';
 import '../../widgets/product_card.dart';
+import '../../widgets/purchase_guide.dart';
 import '../../widgets/product/product_gallery_view.dart';
 import '../../widgets/product/product_gallery_thumbnail_bar.dart';
 import '../../services/chat_service.dart';
@@ -38,7 +39,10 @@ class ProductDetailScreen extends StatefulWidget {
   State<ProductDetailScreen> createState() => _ProductDetailScreenState();
 }
 
-class _ProductDetailScreenState extends State<ProductDetailScreen> {
+enum _GuideStep { none, options, purchase }
+
+class _ProductDetailScreenState extends State<ProductDetailScreen>
+    with SingleTickerProviderStateMixin {
   // ✅ محرك المعرض الجديد — يحل محل _imgIndex اليدوي القديم بالكامل.
   // يعمل تلقائياً مع أي منتج (قديم بصورة واحدة، أو جديد بفيديو/متغيرات)
   // عبر product.effectiveGallery المبني في ProductModel نفسه.
@@ -49,6 +53,54 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   // (null إن كان المنتج بلا متغيرات، أو لم تكتمل الاختيارات بعد، أو لم
   // تُطابق أي SKU حقيقي في subcollection variants).
   ProductVariantModel? _selectedVariant;
+
+  // ✅ إرشاد الشراء (7.3): AnimationController واحد فقط يُحرَّر في dispose.
+  late final AnimationController _guideCtrl;
+  final GlobalKey _optionsKey = GlobalKey();
+  final GlobalKey _buyKey = GlobalKey();
+  /// هل اختار المستخدم خياراً بنفسه؟ (الاختيار الافتراضي المسبق لا يُحتسب.)
+  bool _userChose = false;
+  _GuideStep _guideStep = _GuideStep.none;
+
+  bool get _needsChoice => widget.product.hasVariants && !_userChose;
+
+  void _setGuide(_GuideStep step) {
+    if (_guideStep == step) return;
+    setState(() => _guideStep = step);
+    final reduce = MediaQuery.of(context).disableAnimations;
+    if (step == _GuideStep.none || reduce) {
+      _guideCtrl.stop();
+    } else if (!_guideCtrl.isAnimating) {
+      _guideCtrl.repeat();
+    }
+  }
+
+  void _scrollTo(GlobalKey k) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = k.currentContext;
+      if (ctx == null || !mounted) return;
+      Scrollable.ensureVisible(ctx,
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOutCubic,
+          alignment: 0.3);
+    });
+  }
+
+  /// محاولة شراء/إضافة قبل أي اختيار من المستخدم → الخطوة الأولى من الإرشاد.
+  void _guideToOptions() {
+    _setGuide(_GuideStep.options);
+    _scrollTo(_optionsKey);
+  }
+
+  /// اختار المستخدم خياراً: تنتهي الخطوة 1، وتبدأ الخطوة 2 (أزرار الشراء)
+  /// فقط إن كان الإرشاد قد بدأ فعلاً.
+  void _onUserSelected() {
+    _userChose = true;
+    if (_guideStep == _GuideStep.options) {
+      _setGuide(_GuideStep.purchase);
+      _scrollTo(_buyKey);
+    }
+  }
 
   /// السعر الفعلي المعروض — سعر التركيبة المختارة إن وُجدت متغيرات،
   /// وإلا سعر المنتج الأساسي كما كان دائماً (Fallback كامل للمنتجات القديمة).
@@ -100,6 +152,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   void initState() {
     super.initState();
     _galleryController = ProductGalleryController(product: widget.product);
+    _guideCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200));
     // ✅ منتج بلا أي تقييمات → توليد 10 تقييمات تمهيدية ذكية في الخلفية.
     // صامت تماماً من منظور المستخدم؛ الخادم يضمن عدم التكرار حتى لو فتح
     // عدة مستخدمين نفس المنتج في نفس اللحظة تقريباً، وتغطي هذه الخطوة
@@ -112,6 +165,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   @override
   void dispose() {
     _galleryController.dispose();
+    _guideCtrl.dispose();
     super.dispose();
   }
 
@@ -293,10 +347,18 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             // ─── اختيار المتغيرات (لون/مقاس/...) — تظهر شرطياً فقط عند
             // hasVariants==true، وتُحدِّث السعر/المخزون أعلاه فوراً حسب
             // التركيبة المختارة، وتُزامن معرض الصور عبر jumpToOption. ──
-            _VariantSelectorSection(
-              product: widget.product,
-              galleryController: _galleryController,
-              onVariantResolved: _onVariantResolved,
+            PurchaseGuide(
+              key: _optionsKey,
+              active: _guideStep == _GuideStep.options,
+              animation: _guideCtrl,
+              ring: GuideRing.optionsCircle,
+              hint: 'اختر الخيارات أولاً',
+              child: _VariantSelectorSection(
+                product: widget.product,
+                galleryController: _galleryController,
+                onVariantResolved: _onVariantResolved,
+                onUserSelected: _onUserSelected,
+              ),
             ),
 
             // ─── بطاقة معلومات المتجر المحسّنة ──────────────
@@ -364,11 +426,21 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             // ✅ Variant-aware Cart: السطر يُخزَّن بمفتاح (productId,
             // variantId)، والسعر المخزَّن Snapshot ثابت وقت الإضافة
             // (سعر التركيبة المختارة إن وُجدت، وإلا سعر المنتج كالمعتاد).
-            _PurchaseButtonsRow(
-              canPurchase: _canPurchase,
+            PurchaseGuide(
+              key: _buyKey,
+              // الخطوة 2 لا تظهر إن كانت التركيبة المختارة غير قابلة للشراء.
+              active: _guideStep == _GuideStep.purchase && _canPurchase,
+              animation: _guideCtrl,
+              ring: GuideRing.buyButton,
+              hint: 'ممتاز! الآن أكمل الشراء',
+              child: _PurchaseButtonsRow(
+              // منتج متعدد الخيارات بلا اختيار صريح: الأزرار تبقى قابلة للنقر لتشغيل الإرشاد.
+              canPurchase: _canPurchase || _needsChoice,
               inCart: inCart,
               onAddToCart: () {
+                if (_needsChoice) { _guideToOptions(); return; }
                 if (isGuest) { _requireLogin(); return; }
+                _setGuide(_GuideStep.none);
                 cart.addItem(
                   widget.product, quantity: _qty,
                   variantId: _selectedVariant?.id,
@@ -380,7 +452,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   backgroundColor: colors.success));
               },
               onBuyNow: () {
+                if (_needsChoice) { _guideToOptions(); return; }
                 if (isGuest) { _requireLogin(); return; }
+                _setGuide(_GuideStep.none);
                 cart.addItem(
                   widget.product, quantity: _qty,
                   variantId: _selectedVariant?.id,
@@ -389,6 +463,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 );
                 Navigator.pop(context);
               },
+            ),
             ),
           ])),
 
@@ -1436,11 +1511,14 @@ class _VariantSelectorSection extends StatefulWidget {
   final ProductModel product;
   final ProductGalleryController galleryController;
   final ValueChanged<ProductVariantModel?> onVariantResolved;
+  /// يُستدعى فقط عند اختيار المستخدم الفعلي (لا عند الاختيار الافتراضي المسبق).
+  final VoidCallback? onUserSelected;
 
   const _VariantSelectorSection({
     required this.product,
     required this.galleryController,
     required this.onVariantResolved,
+    this.onUserSelected,
   });
 
   @override
@@ -1469,6 +1547,7 @@ class _VariantSelectorSectionState extends State<_VariantSelectorSection> {
     if (_selected[key] == valueId) return;
     setState(() => _selected[key] = valueId);
     widget.galleryController.jumpToOption(key, valueId);
+    widget.onUserSelected?.call();
   }
 
   ProductVariantModel? _matchVariant(List<ProductVariantModel> variants) {

@@ -6,6 +6,8 @@ import '../../models/order_model.dart';
 import '../../services/orders_api.dart';
 import '../../utils/app_colors.dart';
 import '../../utils/order_ui.dart';
+import '../../widgets/order_date_line.dart';
+import '../../widgets/order_list_tools.dart';
 import 'admin_payments_screen.dart';
 
 class AdminOrdersScreen extends StatefulWidget {
@@ -143,7 +145,11 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
                           child: Text(o.statusArabic, style: TextStyle(color: sc, fontSize: 12)),
                         ),
                       ]),
+                      const SizedBox(height: 6),
+                      OrderDateLine(order: o),
                       const SizedBox(height: 8),
+                      OrderProductsPreview(order: o, maxRows: 3),
+                      const SizedBox(height: 6),
                       Text('المشتري: ${o.customerName} — ${o.customerPhone}',
                           style: TextStyle(color: colors.textSecondary, fontSize: 13)),
                       Text('البائع: ${o.sellerName}', style: TextStyle(color: colors.textSecondary, fontSize: 13)),

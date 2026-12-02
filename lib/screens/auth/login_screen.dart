@@ -13,6 +13,7 @@ import 'package:souga/screens/auth/register_screen.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/startup_tasks.dart';
 import '../../utils/app_colors.dart';
+import '../shared/privacy_policy_screen.dart';
 import '../../widgets/auth_shell.dart';
 import '../../screens/auth/forgot_password_screen.dart';
 
@@ -349,6 +350,9 @@ class _LoginScreenState extends State<LoginScreen> {
               label: const Text('تصفّح بدون تسجيل', style: TextStyle(fontSize: 15)),
               style: TextButton.styleFrom(foregroundColor: colors.textPrimary, overlayColor: colors.primary, side: BorderSide.none),
             ),
+            const SizedBox(height: 4),
+            // ✅ شفافية: رابط سياسة الخصوصية ظاهر دائماً في شاشة الدخول
+            const PrivacyConsentNote(),
           ]),
         ),
       ),

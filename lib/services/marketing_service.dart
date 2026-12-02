@@ -150,8 +150,22 @@ class MarketingContent {
 
   String get hashtagsText => hashtags.map((h) => h.startsWith('#') ? h : '#$h').join(' ');
 
-  String get fullShareText =>
-      '$instagramCaption\n\n💰 $productPrice $currencyCode\n🏪 $storeName\n\n$hashtagsText';
+  /// نص الإعلان القصير القابل للتعديل: جملة/جملتان تسويقيتان فقط (≤ 140 حرفاً).
+  /// السعر والمتجر والروابط يضيفها `SougaAdText` عند المشاركة (فلا تتكرر).
+  String get fullShareText {
+    final lines = instagramCaption
+        .split('\n')
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty && !l.startsWith('#') && !l.contains('💰') && !l.contains('🏪') && !l.contains('رابط البايو'))
+        .toList();
+    var t = lines.isEmpty ? title : lines.take(2).join(' ');
+    if (t.length > 140) {
+      final cut = t.substring(0, 140);
+      final e = [cut.lastIndexOf('.'), cut.lastIndexOf('!'), cut.lastIndexOf('؟')].reduce((x, y) => x > y ? x : y);
+      t = e > 50 ? cut.substring(0, e + 1) : '${cut.trim()}…';
+    }
+    return t;
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -165,6 +179,8 @@ class MarketingAdScreen extends StatefulWidget {
   final String storeName;
   final String category;
   final String productImageUrl;
+  /// كل صور المنتج (الأولى = الرئيسية) لخيار «جميع الصور» — اختياري للتوافق.
+  final List<String> productImageUrls;
   /// رابط فيديو المنتج إن وُجد (لخيار "فيديو المنتج" في المشاركة)
   final String productVideoUrl;
   final String currencyCode;
@@ -178,6 +194,7 @@ class MarketingAdScreen extends StatefulWidget {
     required this.storeName,
     required this.category,
     required this.productImageUrl,
+    this.productImageUrls = const [],
     this.productVideoUrl = '',
     this.currencyCode = 'SAR',
   });
@@ -275,8 +292,7 @@ class _MarketingAdScreenState extends State<MarketingAdScreen>
     if (_sharing) return;
     // webLink يُحسب تلقائياً: https://souga-5fdb3.web.app/product/<productId>
     final adText    = _editCtrl.text.trim();
-    final imageUrls = widget.productImageUrl.isNotEmpty
-        ? [widget.productImageUrl] : <String>[];
+    final imageUrls = _allImageUrls();
 
     await showShareOptionsSheet(
       context,
@@ -292,6 +308,13 @@ class _MarketingAdScreenState extends State<MarketingAdScreen>
         videoUrl:           widget.productVideoUrl,
       ),
     );
+  }
+
+  /// كل الصور (الأولى = الرئيسية) إن مُرِّرت، وإلا الصورة الرئيسية فقط.
+  List<String> _allImageUrls() {
+    final list = widget.productImageUrls.where((u) => u.isNotEmpty).toList();
+    if (list.isNotEmpty) return list;
+    return widget.productImageUrl.isNotEmpty ? [widget.productImageUrl] : <String>[];
   }
 
   String _currencySymbol() {
@@ -593,7 +616,7 @@ class _MarketingAdScreenState extends State<MarketingAdScreen>
               // السعر
               Row(children: [
                 const Icon(Icons.attach_money, color: Color(0xFFFFD700), size: 15),
-                Text(' ${widget.productPrice} ${widget.currencyCode}',
+                Text(' ${widget.productPrice} ${_currencySymbol()}',
                     style: const TextStyle(color: Color(0xFFFFD700),
                         fontWeight: FontWeight.bold, fontSize: 14)),
                 const Spacer(),

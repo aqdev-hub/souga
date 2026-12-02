@@ -417,57 +417,49 @@ class AddEditProductController extends ChangeNotifier {
   bool isEnhancingDescription = false;
   String? descriptionEnhanceError;
 
-  /// يقصّ النص عند آخر نهاية جملة قبل [max] حرفاً (شبكة أمان: التحسين
-  /// التسويقي يجب أن يبقى مختصراً حتى لو أطال النموذج).
-  static String _capLength(String text, int max) {
-    final t = text.trim();
-    if (t.length <= max) return t;
-    final cut = t.substring(0, max);
-    final end = [cut.lastIndexOf('.'), cut.lastIndexOf('!'), cut.lastIndexOf('؟'), cut.lastIndexOf('\n')]
-        .reduce((x, y) => x > y ? x : y);
-    return (end > max ~/ 2 ? cut.substring(0, end + 1) : cut).trim();
+  /// نصوص الخصائص المفهومة للذكاء الاصطناعي: خصائص وصفية + قيم الخيارات المختارة.
+  List<String> _attributesForAi() {
+    final out = <String>[];
+    attributeValues.forEach((k, v) {
+      if (v.trim().isNotEmpty) out.add('$k: ${v.trim()}');
+    });
+    for (final attr in variantAttributesAvailable) {
+      final ids = selectedVariantValueIds[attr.key];
+      if (ids == null || ids.isEmpty) continue;
+      final labels = ids.map((id) => resolveOptionValue(attr, id)?.label ?? id).toList();
+      out.add('${attr.name}: ${labels.join('، ')}');
+    }
+    return out;
   }
 
-  /// ✅ يحسّن الوصف المختصر والتفصيلي معاً (كل حقل بطول ≥ 5 أحرف) بأسلوب
-  /// تسويقي موجز. الحقل الذي يفشل تحسينه يبقى كما كتبه البائع.
+  /// ✅ يولّد الوصف المختصر والتفصيلي معاً من فهم المنتج (الاسم، الفئة، الخصائص،
+  /// السعر، الصور) — ما كتبه البائع يُرسَل كتلميح فقط ولا يُنسَخ. يعمل حتى
+  /// مع الحقلين الفارغين. عند الفشل يبقى النص الحالي كما هو.
   Future<void> enhanceDescription({required String category, required String priceText}) async {
     if (isEnhancingDescription) return;
-    final shortRaw = shortDescCtrl.text.trim();
-    final longRaw = descCtrl.text.trim();
-    if (shortRaw.length < 5 && longRaw.length < 5) return;
-
     isEnhancingDescription = true;
     descriptionEnhanceError = null;
     notifyListeners();
 
     final name = nameCtrl.text.trim().isNotEmpty ? nameCtrl.text.trim() : 'منتج';
-    Future<String?> run(String raw, {required bool isShort}) async {
-      final r = await AiAssistantService.enhanceDescription(
-        mode: isShort ? 'short' : 'long',
-        maxChars: isShort ? 110 : 380,
-        productName: name,
-        category: category,
-        rawDescription: raw,
-        price: priceText,
-        currencySymbol: selectedCurrency.symbol,
-      );
-      if (r.isSuccess) return r.enhanced;
-      descriptionEnhanceError = r.errorMessage ?? 'تعذّر تحسين الوصف';
-      return null;
+    final r = await AiAssistantService.generateProductCopy(
+      productName: name,
+      category: selectedCategory?.category.name ?? category,
+      price: priceText,
+      currencySymbol: selectedCurrency.symbol,
+      condition: condition,
+      attributes: _attributesForAi(),
+      imageUrls: _imagesHeroFirst(),
+      shortHint: shortDescCtrl.text.trim(),
+      longHint: descCtrl.text.trim(),
+    );
+    if (r.isSuccess) {
+      shortDescCtrl.text = r.shortText!;
+      descCtrl.text = r.longText!;
+      descriptionEnhanceError = null;
+    } else {
+      descriptionEnhanceError = r.errorMessage ?? 'تعذّر توليد الوصف';
     }
-
-    final results = await Future.wait<String?>([
-      shortRaw.length >= 5 ? run(shortRaw, isShort: true) : Future.value(null),
-      longRaw.length >= 5 ? run(longRaw, isShort: false) : Future.value(null),
-    ]);
-
-    if (results[0] != null) shortDescCtrl.text = _capLength(results[0]!, 110);
-    if (results[1] != null) {
-      descCtrl.text = _capLength(results[1]!, 380);
-      descCtrl.selection = TextSelection.fromPosition(TextPosition(offset: descCtrl.text.length));
-    }
-    // نجاح جزئي كافٍ: لا نعرض خطأ إن تحسّن أحد الحقلين على الأقل.
-    if (results[0] != null || results[1] != null) descriptionEnhanceError = null;
     isEnhancingDescription = false;
     notifyListeners();
   }
@@ -1346,6 +1338,8 @@ class AddEditProductController extends ChangeNotifier {
   static const int stepVariantSelection = 3;
   static const int stepVariantCombinations = 4;
   static const int stepGalleryReview = 5;
+  /// ✅ الوصفان (المختصر والتفصيلي) صارا في الخطوة المرئية الأخيرة.
+  static const int stepDescriptions = 6;
 
   static List<int> computeVisibleSteps({
     required bool hasDescriptive,
@@ -1398,6 +1392,8 @@ class AddEditProductController extends ChangeNotifier {
         return null;
       case stepBasicInfo:
         if (nameCtrl.text.trim().isEmpty) return 'اسم المنتج مطلوب';
+        return null;
+      case stepDescriptions:
         if (shortDescCtrl.text.trim().isEmpty) return 'الوصف المختصر مطلوب';
         if (descCtrl.text.trim().isEmpty) return 'الوصف التفصيلي مطلوب';
         return null;
@@ -1517,6 +1513,7 @@ class AddEditProductController extends ChangeNotifier {
     // ✅ تحقّق شامل قبل أي كتابة فعلية — لا نكتب جزئياً أبداً.
     for (final stepId in [
       stepCategory, stepBasicInfo, stepVariantSelection, stepVariantCombinations, stepGalleryReview,
+      stepDescriptions,
     ]) {
       final err = validateStep(stepId);
       if (err != null) {

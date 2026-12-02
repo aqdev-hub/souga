@@ -242,6 +242,7 @@ class _ProductAdminCard extends StatelessWidget {
         category:           _categoryDisplayName(product.category),
         productImageUrl:    product.firstImage.isNotEmpty
             ? ImageKitService.productUrl(product.firstImage) : '',
+        productImageUrls:   product.images.map(ImageKitService.productFullUrl).toList(),
         productVideoUrl:    sougaFirstVideoUrl(product.gallery),
         currencyCode:       product.currencyCode,
       ),

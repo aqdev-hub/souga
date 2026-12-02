@@ -109,6 +109,7 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
         category:           _categoryDisplayName(p.category),
         productImageUrl:    p.firstImage.isNotEmpty
             ? ImageKitService.productUrl(p.firstImage) : '',
+        productImageUrls:   p.images.map(ImageKitService.productFullUrl).toList(),
         productVideoUrl:    sougaFirstVideoUrl(p.gallery),
         currencyCode:       p.currencyCode,
       ),

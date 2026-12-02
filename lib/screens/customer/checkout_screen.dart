@@ -48,6 +48,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     // ✅ إرشاد الشراء: تحديث الخطوة المستهدفة أثناء تعبئة الحقول
     _nameCtrl.addListener(_onFormChanged);
     _addressCtrl.addListener(_onFormChanged);
+    // ✅ الموقع إجباري: عند فتح الشاشة نطلب الإذن (إن لم يُمنح) ونحدّد الموقع
+    // تلقائياً بلا ضغط يدوي؛ وإن كان الإذن ممنوحاً مسبقاً يُفتح مباشرة.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _locationLatLng.isEmpty) _useCurrentLocation(auto: true);
+    });
     OrdersConfig.load().then((c) {
       if (!mounted) return;
       setState(() {
@@ -92,7 +97,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   // ── موقعي الحالي: يُفعّل الإذن ويحفظ الإحداثيات تلقائياً في الطلب ────────
-  Future<void> _useCurrentLocation() async {
+  /// [auto] = استدعاء تلقائي عند فتح الشاشة: يطلب الإذن ويحدّد الموقع بصمت،
+  /// ولا يفتح إعدادات النظام (تُفتح فقط عند ضغط المستخدم أو عند تأكيد الطلب).
+  Future<void> _useCurrentLocation({bool auto = false}) async {
     if (_locating) return;
     final messenger = ScaffoldMessenger.of(context);
     void msg(String t, {bool error = false}) {
@@ -104,6 +111,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
         msg('خدمة الموقع (GPS) مغلقة — فعّلها من إعدادات جهازك ثم أعد المحاولة.', error: true);
+        if (!auto) await Geolocator.openLocationSettings();
         return;
       }
       var perm = await Geolocator.checkPermission();
@@ -116,7 +124,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       }
       if (perm == LocationPermission.deniedForever) {
         msg('إذن الموقع مرفوض نهائياً — فعّله من إعدادات التطبيق، أو اختر من الخريطة.', error: true);
-        await Geolocator.openAppSettings();
+        if (!auto) await Geolocator.openAppSettings();
         return;
       }
       final pos = await Geolocator.getCurrentPosition(
@@ -128,7 +136,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       if (!mounted) return;
       setState(() => _locationLatLng =
           '${pos.latitude.toStringAsFixed(6)},${pos.longitude.toStringAsFixed(6)}');
-      msg('✅ تم تحديد موقعك الحالي وحفظه مع الطلب');
+      if (!auto) msg('✅ تم تحديد موقعك الحالي وحفظه مع الطلب');
     } catch (_) {
       msg('تعذّر تحديد موقعك الآن. حاول مجدداً أو اختر من الخريطة.', error: true);
     } finally {
@@ -225,6 +233,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     if (!_formKey.currentState!.validate()) return;
     final cart = context.read<CartProvider>();
     if (cart.items.isEmpty) return;
+    // ✅ الموقع إجباري: نحاول تحديده الآن إن لم يكن محدداً (يطلب الإذن/يفتح
+    // الإعدادات)، وإن تعذّر يمكن اختياره من الخريطة/الإحداثيات ثم المتابعة.
+    if (_locationLatLng.isEmpty) await _useCurrentLocation();
+    if (!mounted) return;
+    if (_locationLatLng.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(OrderUi.snack(context,
+          'تحديد موقع التوصيل مطلوب — اسمح بالوصول للموقع أو اخترْه من الخريطة.', error: true));
+      return;
+    }
     if (_method == OrderModel.payCod && !_codAllowed(cart)) {
       ScaffoldMessenger.of(context).showSnackBar(
           OrderUi.snack(context, 'اختر طريقة دفع متاحة لطلبك.', error: true));
@@ -487,7 +504,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               label: Text(
                 _locationLatLng.isNotEmpty
                     ? '✅ تم تحديد الموقع — تغيير'
-                    : '📍 من الخريطة (اختياري)',
+                    : '📍 من الخريطة',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

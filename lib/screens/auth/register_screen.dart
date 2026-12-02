@@ -1,5 +1,6 @@
 // lib/screens/auth/register_screen.dart
 
+import '../shared/privacy_policy_screen.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -292,7 +293,9 @@ class _RegisterScreenState extends State<RegisterScreen>
                       fontStyle: FontStyle.italic),
                   textAlign: TextAlign.center),
             ],
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
+            const PrivacyConsentNote(),
+            const SizedBox(height: 8),
             Consumer<AuthProvider>(
               builder: (_, auth, __) => ElevatedButton(
                 onPressed: auth.isLoading ? null : _registerCustomer,
@@ -368,7 +371,9 @@ class _RegisterScreenState extends State<RegisterScreen>
                       fontStyle: FontStyle.italic),
                   textAlign: TextAlign.center),
             ],
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
+            const PrivacyConsentNote(),
+            const SizedBox(height: 8),
             Consumer<AuthProvider>(
               builder: (_, auth, __) => ElevatedButton(
                 onPressed: auth.isLoading ? null : _registerSeller,

@@ -823,7 +823,19 @@ class _PaginatedProductsGridState extends State<_PaginatedProductsGrid> {
       final snap = await q.get();
       if (snap.docs.isNotEmpty) { _lastDoc = snap.docs.last; }
       _hasMore = snap.docs.length == _pageSize;
-      _products.addAll(snap.docs.map((d) => ProductModel.fromMap(d.data() as Map<String, dynamic>, d.id)));
+      // نسبة الظهور: داخل كل صفحة محمَّلة نرتّب تنازلياً بـ displayWeight مع
+      // الحفاظ على ترتيب الأحدث بين المتساوين (sort مستقر عبر الفهرس الأصلي).
+      // لا نستخدم orderBy('displayWeight') في Firestore لأن المنتجات القديمة بلا
+      // الحقل كانت ستُستبعد من الاستعلام. التأثير على مستوى الصفحة (12 منتجاً).
+      final page = snap.docs
+          .map((d) => ProductModel.fromMap(d.data() as Map<String, dynamic>, d.id))
+          .toList();
+      final idx = <String, int>{for (var i = 0; i < page.length; i++) page[i].id: i};
+      page.sort((a, b) {
+        final c = b.displayWeight.compareTo(a.displayWeight);
+        return c != 0 ? c : idx[a.id]!.compareTo(idx[b.id]!);
+      });
+      _products.addAll(page);
     } catch (_) {
       _error = true;
     }

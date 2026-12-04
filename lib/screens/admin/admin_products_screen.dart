@@ -230,6 +230,26 @@ class _ProductAdminCard extends StatelessWidget {
     ));
   }
 
+  // ── نسبة الظهور في الشاشة الرئيسية (1–10، الافتراضي 5) ──────────────────
+  // أعلى = يظهر أبكر بين المنتجات المحمَّلة معاً في الرئيسية. تُكتب في
+  // products/{id}.displayWeight (الأدمن مسموح له بالتعديل في firestore.rules).
+  Future<void> _editDisplayWeight(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (_) => _DisplayWeightDialog(initial: product.displayWeight, name: product.name),
+    );
+    if (picked == null || picked == product.displayWeight) return;
+    try {
+      await FirebaseFirestore.instance
+          .collection('products').doc(product.id)
+          .update({'displayWeight': picked});
+      messenger.showSnackBar(SnackBar(content: Text('تم ضبط نسبة الظهور إلى $picked/10')));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('تعذّر حفظ نسبة الظهور. حاول مجدداً.')));
+    }
+  }
+
   // ── فتح شاشة الإعلان التسويقي بالذكاء الاصطناعي ─────────────────────────
   void _openMarketingAd(BuildContext context) {
     Navigator.push(context, MaterialPageRoute(
@@ -412,6 +432,10 @@ class _ProductAdminCard extends StatelessWidget {
               tooltip: 'مشاركة', onTap: () => _openShareOptions(context),
             ),
             _AdminActionButton(
+              icon: Icons.visibility_outlined, color: colors.accent, label: 'الظهور',
+              tooltip: 'نسبة الظهور في الرئيسية', onTap: () => _editDisplayWeight(context),
+            ),
+            _AdminActionButton(
               icon: Icons.edit_outlined, color: colors.info, label: 'تعديل',
               tooltip: 'تعديل المنتج', onTap: () => _editProduct(context),
             ),
@@ -450,6 +474,43 @@ class _ProductAdminCard extends StatelessWidget {
         productDescription: product.description,
         videoUrl:           sougaFirstVideoUrl(product.gallery),
       ),
+    );
+  }
+}
+
+// حوار شريط نسبة الظهور (1–10)
+class _DisplayWeightDialog extends StatefulWidget {
+  final int initial;
+  final String name;
+  const _DisplayWeightDialog({required this.initial, required this.name});
+  @override
+  State<_DisplayWeightDialog> createState() => _DisplayWeightDialogState();
+}
+
+class _DisplayWeightDialogState extends State<_DisplayWeightDialog> {
+  late double _v = widget.initial.clamp(1, 10).toDouble();
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return AlertDialog(
+      title: const Text('نسبة الظهور في الرئيسية'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: colors.textSecondary, fontSize: 12.5)),
+        const SizedBox(height: 12),
+        Text('${_v.round()} / 10',
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: colors.primary)),
+        Slider(
+          value: _v, min: 1, max: 10, divisions: 9, label: '${_v.round()}',
+          onChanged: (x) => setState(() => _v = x),
+        ),
+        Text('الأعلى يظهر أبكر في الرئيسية. الافتراضي 5.',
+            style: TextStyle(fontSize: 11.5, color: colors.textHint)),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(context, _v.round()), child: const Text('حفظ')),
+      ],
     );
   }
 }

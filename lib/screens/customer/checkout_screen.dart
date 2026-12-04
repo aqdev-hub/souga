@@ -413,8 +413,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       backgroundColor: colors.background,
       appBar: AppBar(
         title: const Text('إتمام الطلب'),
-        backgroundColor: colors.primary,
-        foregroundColor: Colors.white,
       ),
       body: Form(
         key: _formKey,

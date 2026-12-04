@@ -105,7 +105,7 @@ class _PurchaseGuideState extends State<PurchaseGuide> with SingleTickerProvider
               child: Semantics(
                 liveRegion: true,
                 child: Text(widget.hint,
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.primary)),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.accent)),
               ),
             ),
           ),
@@ -118,7 +118,9 @@ class _PurchaseGuideState extends State<PurchaseGuide> with SingleTickerProvider
                 // الـ Painter يستمع للـ controller مباشرة (بلا إعادة بناء الشجرة).
                 painter: _GuidePainter(
                   t: _ctrl ?? const AlwaysStoppedAnimation<double>(0.35),
-                  color: c.primary,
+                  color: c.accent,          // ✅ ذهبي بارز بدل لون الحقول
+                  badgeBg: c.surface,
+                  badgeIcon: c.primary,
                   rtl: rtl,
                   ring: widget.ring,
                   reduce: reduce,
@@ -132,9 +134,15 @@ class _PurchaseGuideState extends State<PurchaseGuide> with SingleTickerProvider
   }
 }
 
+/// أيقونة الشارة العائمة. (أسلوب الشارة/الموجات منقول من OtpHero في شاشة «نسيت كلمة المرور»؛
+/// نستخدم أيقونة لمس لأن القفل يوحي بالمنع داخل رحلة الشراء — غيّر السطر التالي إن أردت القفل.)
+const IconData _kGuideIcon = Icons.touch_app_rounded;
+
 class _GuidePainter extends CustomPainter {
   final Animation<double> t;
-  final Color color;
+  final Color color;   // ذهبي بارز (يختلف عن لون الحقول)
+  final Color badgeBg;
+  final Color badgeIcon;
   final bool rtl;
   final GuideRing ring;
   final bool reduce;
@@ -143,13 +151,15 @@ class _GuidePainter extends CustomPainter {
   _GuidePainter({
     required this.t,
     required this.color,
+    required this.badgeBg,
+    required this.badgeIcon,
     required this.rtl,
     required this.ring,
     required this.reduce,
     required this.top,
   }) : super(repaint: t);
 
-  /// مسار منقّط (نقاط مستديرة) مع إزاحة متحركة.
+  /// مسار منقّط (نقاط مستديرة) مع إزاحة متحركة — للسهم فقط.
   void _dotted(Canvas canvas, Path path, Paint p, double phase) {
     const dash = 0.1, gap = 7.0;
     for (final m in path.computeMetrics()) {
@@ -162,88 +172,105 @@ class _GuidePainter extends CustomPainter {
     }
   }
 
+  RRect _rr(Rect r) => RRect.fromRectAndRadius(r, Radius.circular(math.min(r.shortestSide / 2, 16)));
+
   @override
   void paint(Canvas canvas, Size size) {
     final v = reduce ? 0.35 : t.value;
-    final pulse = reduce ? 0.0 : (math.sin(2 * math.pi * v) + 1) / 2;
-    final phase = reduce ? 0.0 : v * 40;
     final childH = size.height - top;
 
-    // 1) منطقة الظلّ: شفافة جداً + حدّ منقّط
-    final area = RRect.fromRectAndRadius(
-        Rect.fromLTWH(0, top, size.width, childH), const Radius.circular(14));
-    canvas.drawRRect(area, Paint()..color = color.withValues(alpha: 0.05 + 0.03 * pulse));
-    _dotted(
-        canvas,
-        Path()..addRRect(area),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6
-          ..strokeCap = StrokeCap.round
-          ..color = color.withValues(alpha: 0.35),
-        phase);
-
-    // 2) الدائرة/الإطار النابض
-    final Rect ringRect;
+    // ── 1) الهدف: مستطيل يطابق حجم العنصر الفعلي تماماً (بلا أرقام ثابتة) ──
+    final Rect target;
     switch (ring) {
-      case GuideRing.optionsCircle:
-        ringRect = Rect.fromCircle(
-            center: Offset(rtl ? size.width - 56 : 56.0, top + 42), radius: 30 + 5 * pulse);
-        break;
       case GuideRing.buyButton:
-        ringRect = Rect.fromCenter(
-            center: Offset(rtl ? size.width * 0.25 : size.width * 0.75, top + 24),
-            width: size.width * 0.46 + 8 * pulse,
-            height: 56 + 6 * pulse);
+        // «شراء الآن»: نصف عرض الصف في جهة النهاية، بارتفاع الصف الفعلي.
+        final w = size.width * 0.5;
+        target = Rect.fromLTWH(rtl ? 0 : size.width - w, top, w, childH);
         break;
+      case GuideRing.optionsCircle:
       case GuideRing.fit:
-        ringRect = Rect.fromLTWH(0, top, size.width, childH).inflate(2 + 3 * pulse);
+        target = Rect.fromLTWH(0, top, size.width, childH);
         break;
     }
-    _dotted(
-        canvas,
-        Path()..addRRect(RRect.fromRectAndRadius(ringRect, Radius.circular(math.min(ringRect.shortestSide / 2, 18)))),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.4
-          ..strokeCap = StrokeCap.round
-          ..color = color.withValues(alpha: 0.95 - 0.35 * pulse),
-        phase);
+    final base = target.inflate(3);
+    final spread = math.min(16.0, math.max(6.0, target.shortestSide * 0.35)); // موجات أصغر للعناصر الصغيرة
 
-    // 3) السهم المنحني المنقّط نحو الحلقة
-    final Offset start, end, ctrl;
-    if (top > 0) {
-      // من الطرف المقابل في الشريط العلوي إلى أعلى الحلقة
-      start = Offset(rtl ? 36 : size.width - 36, 40);
-      final ex = ring == GuideRing.fit
-          ? (rtl ? size.width - 48 : 48.0)
-          : ringRect.center.dx;
-      end = Offset(ex, ringRect.top - 4);
-      ctrl = Offset((start.dx + end.dx) / 2, 14.0);
-    } else {
-      // بلا شريط: السهم يعلو العنصر ويهبط عليه (أيقونات صغيرة)
-      end = Offset(ringRect.center.dx, ringRect.top - 4);
-      start = Offset(end.dx + (rtl ? -46 : 46), end.dy - 44);
-      ctrl = Offset((start.dx + end.dx) / 2 + (rtl ? 6 : -6), end.dy - 60);
+    // ── 2) موجتان تتمددان وتتلاشيان (نفس إيقاع OtpHero: دورة واحدة، إزاحة 0.5) ──
+    if (!reduce) {
+      for (final shift in const [0.0, 0.5]) {
+        final k = (v + shift) % 1.0;
+        final r = _rr(base.inflate(2 + spread * k));
+        canvas.drawRRect(r, Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2
+          ..color = color.withValues(alpha: (1 - k) * 0.55));
+      }
     }
+    // حدّ ذهبي ثابت + توهّج خفيف
+    final glow = reduce ? 0.0 : (math.sin(2 * math.pi * v) + 1) / 2;
+    canvas.drawRRect(_rr(base), Paint()..color = color.withValues(alpha: 0.06 + 0.05 * glow));
+    canvas.drawRRect(_rr(base), Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..color = color.withValues(alpha: 0.95));
+
+    // ── 3) الشارة العائمة (دائرة بحدّ ذهبي + أيقونة) عند ركن الهدف في جهة البداية ──
+    final bd = math.min(40.0, math.max(28.0, target.shortestSide * 0.8)); // قطر الشارة
+    final float = reduce ? 0.0 : math.sin(v * math.pi * 2) * 3;
+    final bx = rtl ? base.right - 6 : base.left + 6; // ركن البداية العلوي
+    final badgeC = Offset(bx, base.top + float);
+    if (!reduce) {
+      for (final shift in const [0.0, 0.5]) {
+        final k = (v + shift) % 1.0;
+        canvas.drawCircle(badgeC, bd / 2 * (1 + k * 0.7), Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = color.withValues(alpha: (1 - k) * 0.45));
+      }
+    }
+    canvas.drawCircle(badgeC + const Offset(0, 3), bd / 2, Paint()..color = Colors.black.withValues(alpha: 0.22)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5));
+    canvas.drawCircle(badgeC, bd / 2, Paint()..color = badgeBg);
+    canvas.drawCircle(badgeC, bd / 2, Paint()..style = PaintingStyle.stroke..strokeWidth = 3..color = color);
+    final tp = TextPainter(
+      text: TextSpan(
+        text: String.fromCharCode(_kGuideIcon.codePoint),
+        style: TextStyle(fontSize: bd * 0.55, fontFamily: _kGuideIcon.fontFamily, package: _kGuideIcon.fontPackage, color: badgeIcon),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, badgeC - Offset(tp.width / 2, tp.height / 2));
+
+    // ── 4) السهم المنقّط من الشريط العلوي (النص) إلى الشارة ──
+    final phase = reduce ? 0.0 : v * 40;
     final arrow = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round
       ..color = color;
+    Offset start, end, ctrl;
+    if (top > 0) {
+      start = Offset(rtl ? 36 : size.width - 36, 34);
+      // يصل إلى حافة الشارة العلوية (لا يخترقها)
+      end = Offset(badgeC.dx, badgeC.dy - bd / 2 - 3);
+      ctrl = Offset((start.dx + end.dx) / 2, 6.0);
+    } else {
+      end = Offset(badgeC.dx, badgeC.dy - bd / 2 - 3);
+      start = Offset(end.dx + (rtl ? -46 : 46), end.dy - 40);
+      ctrl = Offset((start.dx + end.dx) / 2 + (rtl ? 6 : -6), end.dy - 56);
+    }
     _dotted(canvas, Path()..moveTo(start.dx, start.dy)..quadraticBezierTo(ctrl.dx, ctrl.dy, end.dx, end.dy), arrow, phase);
-
     final ang = math.atan2(end.dy - ctrl.dy, end.dx - ctrl.dx);
-    const len = 11.0, spread = 0.5;
+    const len = 11.0, headSpread = 0.5;
     final head = Path()
       ..moveTo(end.dx, end.dy)
-      ..lineTo(end.dx - len * math.cos(ang - spread), end.dy - len * math.sin(ang - spread))
+      ..lineTo(end.dx - len * math.cos(ang - headSpread), end.dy - len * math.sin(ang - headSpread))
       ..moveTo(end.dx, end.dy)
-      ..lineTo(end.dx - len * math.cos(ang + spread), end.dy - len * math.sin(ang + spread));
+      ..lineTo(end.dx - len * math.cos(ang + headSpread), end.dy - len * math.sin(ang + headSpread));
     canvas.drawPath(head, arrow..strokeWidth = 2.8);
   }
 
   @override
   bool shouldRepaint(_GuidePainter o) =>
-      o.color != color || o.rtl != rtl || o.ring != ring || o.reduce != reduce || o.top != top;
+      o.color != color || o.badgeBg != badgeBg || o.badgeIcon != badgeIcon || o.rtl != rtl ||
+      o.ring != ring || o.reduce != reduce || o.top != top;
 }

@@ -57,11 +57,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   // ✅ إرشاد الشراء (7.3): المحرّك (AnimationController) داخل PurchaseGuide نفسه.
   final GlobalKey _optionsKey = GlobalKey();
   final GlobalKey _buyKey = GlobalKey();
-  /// هل اختار المستخدم خياراً بنفسه؟ (الاختيار الافتراضي المسبق لا يُحتسب.)
-  bool _userChose = false;
   _GuideStep _guideStep = _GuideStep.none;
 
-  bool get _needsChoice => widget.product.hasVariants && !_userChose;
+  // يلزم اختيار إن كان المنتج متعدد الخيارات ولم تتحدد تركيبة مطابقة بعد
+  // (تشمل الخصائص ذات القيمة الواحدة المحدّدة تلقائياً).
+  bool get _needsChoice => widget.product.hasVariants && _selectedVariant == null;
 
   void _setGuide(_GuideStep step) {
     if (_guideStep == step) return;
@@ -90,7 +90,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   /// اختار المستخدم خياراً: تنتهي الخطوة 1، وتبدأ الخطوة 2 (أزرار الشراء)
   /// فقط إن كان الإرشاد قد بدأ فعلاً.
   void _onUserSelected() {
-    _userChose = true;
     if (_guideStep == _GuideStep.options) {
       _setGuide(_GuideStep.purchase);
       _scrollTo(_buyKey);
@@ -103,6 +102,16 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       (widget.product.hasVariants && _selectedVariant != null)
           ? _selectedVariant!.price
           : widget.product.price;
+
+  /// السعر قبل الخصم للعرض فقط (الخادم يعتمد `price` دائماً): للتركيبة المختارة إن وُجدت
+  /// متغيرات، وإلا للمنتج نفسه. 0 = لا خصم.
+  double get _displayOriginal {
+    if (widget.product.hasVariants) {
+      final v = _selectedVariant;
+      return (v != null && v.originalPrice > v.price) ? v.originalPrice : 0;
+    }
+    return widget.product.hasDiscount ? widget.product.originalPrice! : 0;
+  }
 
   /// المخزون الفعلي — مخزون التركيبة المختارة تحديداً (وليس مخزون المنتج
   /// العام) عندما توجد متغيرات؛ صفر إن لم يُحدَّد بعد اختيار كامل.
@@ -307,10 +316,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                     style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: colors.primary)),
                 // ✅ السعر قبل الخصم + نسبة الخصم (للمنتجات بلا متغيرات فقط حتى لا
                 // نقارن سعر خيار معيّن بسعر المنتج الأساسي)
-                if (!widget.product.hasVariants && widget.product.hasDiscount) ...[
+                if (_displayOriginal > _effectivePrice) ...[
                   const SizedBox(height: 2),
                   Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text('${formatMoney(widget.product.originalPrice!)} ${widget.product.currencySymbol}',
+                    Text('${formatMoney(_displayOriginal)} ${widget.product.currencySymbol}',
                         style: TextStyle(
                           fontSize: 12,
                           color: colors.textHint,
@@ -324,7 +333,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                        '-${(((widget.product.originalPrice! - widget.product.price) / widget.product.originalPrice!) * 100).round()}%',
+                        '-${(((_displayOriginal - _effectivePrice) / _displayOriginal) * 100).round()}%',
                         style: const TextStyle(
                             color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
                       ),
@@ -1524,13 +1533,12 @@ class _VariantSelectorSectionState extends State<_VariantSelectorSection> {
   @override
   void initState() {
     super.initState();
-    // ✅ نبدأ باختيار أول قيمة متاحة لكل خاصية متغيّرة — تطابق حالة
-    // البداية الافتراضية لمحرك المعرض (الذي يبدأ من الصفحة صفر أيضاً).
+    // ✅ بلا اختيار افتراضي (كما في المتاجر العالمية): المشتري يختار بنفسه، فيظهر
+    // «اختر الخيارات» ويستمر الإرشاد حتى يكتمل الاختيار. الاستثناء: خاصية لها
+    // قيمة واحدة فقط لا خيار فيها فتُحدَّد تلقائياً.
     for (final key in widget.product.variantKeys) {
       final values = widget.product.optionSets[key] ?? const [];
-      if (values.isEmpty) continue;
-      final firstAvailable = values.where((v) => v.isAvailable);
-      _selected[key] = firstAvailable.isNotEmpty ? firstAvailable.first.valueId : values.first.valueId;
+      if (values.length == 1) _selected[key] = values.first.valueId;
     }
   }
 
@@ -1538,7 +1546,8 @@ class _VariantSelectorSectionState extends State<_VariantSelectorSection> {
     if (_selected[key] == valueId) return;
     setState(() => _selected[key] = valueId);
     widget.galleryController.jumpToOption(key, valueId);
-    widget.onUserSelected?.call();
+    // يُبلَّغ الأب فقط عند اكتمال اختيار كل الخصائص (لينتقل الإرشاد للشراء).
+    if (_selected.length == widget.product.variantKeys.length) widget.onUserSelected?.call();
   }
 
   ProductVariantModel? _matchVariant(List<ProductVariantModel> variants) {
@@ -1827,7 +1836,7 @@ class _ProductGalleryHeader extends StatelessWidget {
     final colors = context.colors;
     final topInset = MediaQuery.of(context).padding.top;
     return SliverAppBar(
-      expandedHeight: 380, pinned: true, backgroundColor: colors.primary,
+      expandedHeight: 380, pinned: true, backgroundColor: Theme.of(context).appBarTheme.backgroundColor ?? colors.primary,
       leading: _GlassIconButton(
         icon: Icons.arrow_back,
         tooltip: 'رجوع',

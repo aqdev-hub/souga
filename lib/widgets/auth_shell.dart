@@ -36,6 +36,7 @@ class AuthShell extends StatefulWidget {
   final Widget? headerAction;  // زر في زاوية الهيدر (مثل "خروج")
   final Widget? footer;        // سطر الفوتر (أمام الزخرفة السفلية)
   final bool bottomWave;       // الزخرفة السفلية
+  final Widget? bottomNote;    // سطر صغير فوق أسفل الزخرفة (بلا زيادة ارتفاع)
 
   const AuthShell({
     super.key,
@@ -49,6 +50,7 @@ class AuthShell extends StatefulWidget {
     this.headerAction,
     this.footer,
     this.bottomWave = false,
+    this.bottomNote,
   });
 
   @override
@@ -103,10 +105,10 @@ class _AuthShellState extends State<AuthShell> {
                 final double headerH;
                 final double logoTop, logoD;
                 if (widget.compact) {
-                  logoD = 104 * s;
-                  logoTop = math.max(70 * s, top + 8);
-                  final titleTop = logoTop + logoD + 6 * s;
-                  headerH = titleTop + 82 * s + 10 * s;
+                  // الشاشات الداخلية: ترويسة + تذييل فقط (بلا شعار) — الشعار لشاشة الدخول وحدها.
+                  logoD = 0;
+                  logoTop = 0;
+                  headerH = top + 78;   // صف السهم/العنوان ثم قمة البطاقة
                 } else {
                   logoD = 225 * s;
                   logoTop = 118 * s;
@@ -124,21 +126,30 @@ class _AuthShellState extends State<AuthShell> {
 
                 // ── محتوى غير قابل للتمرير (تبويبات) ──────────────────────
                 if (!widget.scrollable) {
+                  final waveH = kFooterArtH * s + mq.padding.bottom;
                   return SizedBox(
                     height: cons.maxHeight,
-                    child: Column(children: [
-                      header,
-                      Expanded(
-                        child: _Enter(
-                          child: Padding(
-                            padding: EdgeInsets.only(bottom: mq.padding.bottom + 10),
-                            child: AuthCard(
-                              expand: true, margin: cardMarginInsets,
-                              child: AuthTheme(child: widget.child),
+                    child: Stack(children: [
+                      // التذييل (الزخرفة السفلية) خلف البطاقة وتمتد خلف شريط التنقل
+                      Positioned(
+                        left: 0, right: 0, bottom: 0, height: waveH,
+                        child: IgnorePointer(child: CustomPaint(painter: AuthFooterPainter(dark: dark))),
+                      ),
+                      Column(children: [
+                        header,
+                        Expanded(
+                          child: _Enter(
+                            child: Padding(
+                              // يترك شريطاً من التذييل ظاهراً أسفل البطاقة
+                              padding: EdgeInsets.only(bottom: mq.padding.bottom + 44 * s + 14),
+                              child: AuthCard(
+                                expand: true, margin: cardMarginInsets,
+                                child: AuthTheme(child: widget.child),
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                      ]),
                     ]),
                   );
                 }
@@ -155,7 +166,7 @@ class _AuthShellState extends State<AuthShell> {
                         header,
                         _Enter(child: AuthCard(margin: cardMarginInsets, child: AuthTheme(child: widget.child))),
                         const Spacer(),
-                        if (widget.bottomWave)
+                        if (widget.bottomWave || widget.compact)
                           SizedBox(
                             width: w,
                             height: footerArtH + mq.padding.bottom + linkH,
@@ -167,6 +178,8 @@ class _AuthShellState extends State<AuthShell> {
                               ),
                               if (widget.footer != null)
                                 Positioned(left: 0, right: 0, top: 0, child: widget.footer!),
+                              if (widget.bottomNote != null)
+                                Positioned(left: 0, right: 0, bottom: mq.padding.bottom + 4, child: Center(child: widget.bottomNote!)),
                             ]),
                           )
                         else ...[
@@ -296,8 +309,9 @@ class _AuthHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final top = MediaQuery.of(context).padding.top;
-    final artH = compact ? height + 70 * s : kHeaderArtH * s;
-    final titleTop = compact ? logoTop + logoD + 6 * s : 335 * s;
+    final artH = compact ? height + 60 * s : kHeaderArtH * s;
+    // compact: العنوان على صف سهم الرجوع (مركزه top+28)
+    final titleTop = compact ? top + 13 : 335 * s;
 
     return SizedBox(
       width: width,
@@ -313,8 +327,8 @@ class _AuthHeader extends StatelessWidget {
           ),
         ),
 
-        // الشعار (الموجود سابقاً) داخل حلقة ذهبية
-        Positioned(
+        // الشعار (الموجود سابقاً) داخل حلقة ذهبية — لشاشة الدخول فقط
+        if (!compact) Positioned(
           top: logoTop, left: 0, right: 0,
           child: Center(
             child: Container(
@@ -351,7 +365,7 @@ class _AuthHeader extends StatelessWidget {
             child: Text(
               title,
               style: TextStyle(
-                fontSize: (compact ? 52 : 78) * s,
+                fontSize: compact ? 24 : 78 * s,
                 fontWeight: FontWeight.w900,
                 color: Colors.white,
                 height: 1.15,

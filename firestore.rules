@@ -64,14 +64,16 @@ service cloud.firestore {
       allow delete: if isAdmin();
 
       // ✅ مفضلات الخصائص والألوان: خاصة بصاحبها فقط (لا يقرؤها غيره حتى البائعون الآخرون).
+      // ⚠️ القراءة منفصلة عن الكتابة: في get/list لا يوجد request.resource فكان الشرط المركّب
+      // يفشل ويُرفض القراءة دائماً حتى للمالك.
       match /attributeFavorites/{favId} {
-        allow read, create, update, delete: if isOwner(uid)
-          && (request.method == 'delete'
-              || (request.resource.data.keys().hasOnly(['rootCategoryId','type','name','kind','values','unitId','updatedAt'])
-                  && request.resource.data.name is string
-                  && request.resource.data.name.size() <= 80
-                  && request.resource.data.values is list
-                  && request.resource.data.values.size() <= 100));
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['rootCategoryId','type','name','kind','values','unitId','updatedAt'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 80
+          && request.resource.data.values is list
+          && request.resource.data.values.size() <= 100;
       }
     }
 

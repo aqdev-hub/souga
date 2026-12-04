@@ -55,7 +55,8 @@ class AppTheme {
         textStyle: TextStyle(color: c.textPrimary),
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: brightness == Brightness.dark ? c.primaryDark : c.primary,
+        // ✅ لون موحّد لكل الترويسات = لون ترويسة شاشات المصادقة (حرير w2 في auth_art.dart)
+        backgroundColor: brightness == Brightness.dark ? const Color(0xFF6D0120) : const Color(0xFF1E90FF),
         foregroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0,

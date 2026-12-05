@@ -8,6 +8,14 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// ✅ توقيع الإصدار: يُقرأ من android/key.properties (غير مُدرج في المستودع — لا أسرار هنا).
+// الملف يحتوي: storePassword, keyPassword, keyAlias, storeFile
+import java.util.Properties
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("key.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
 android {
     namespace = "com.souga.souga"
     compileSdk = flutter.compileSdkVersion
@@ -33,11 +41,23 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            if (keystoreProps.getProperty("storeFile") != null) {
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // توقيع حقيقي إن وُجد key.properties، وإلا debug حتى لا يتعطل التطوير المحلي.
+            // ⚠️ لا ترفع إلى Uptodown/غيره APK موقّعاً بمفتاح debug.
+            signingConfig = if (keystoreProps.getProperty("storeFile") != null)
+                signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
 }

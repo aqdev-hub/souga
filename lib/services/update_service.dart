@@ -31,7 +31,7 @@ import 'deep_link_service.dart';
 
 class AppUpdateService {
   // قيم احتياطية فقط إن تعذّرت قراءة معلومات الحزمة
-  static String _currentVersion     = '1.3.1';
+  static String _currentVersion     = '1.4.0';
   static int    _currentBuildNumber = 9;
 
   static final FirebaseFirestore _fs = FirebaseFirestore.instance;

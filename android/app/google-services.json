@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "322996576044-9fa3c5q1mg1oahq3vlujorbd1tan87i1.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.souga.souga",
+            "certificate_hash": "c00ddbd8b006d0195399f8ed4d63b4796826ecfc"
+          }
+        },
+        {
           "client_id": "322996576044-h8oqbrb78eavdfkmuhia754ju56jhpd8.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {

@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- ✅ زر «موقعي الحالي» في إتمام الطلب -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <!-- ✅ إشعارات النظام (أندرويد 13+ يتطلب إذناً صريحاً وقت التشغيل) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 <queries>
     <!-- للسماح بفتح روابط http/https (مطلوب لزر التحديث) -->
     <intent>
@@ -29,7 +34,9 @@
     <application
         android:label="souga"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -64,7 +71,14 @@
              نظام أندرويد تلقائياً في شريط الإشعارات بدون أي كود إضافي. -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
-            android:resource="@mipmap/ic_launcher" />
+            android:resource="@drawable/ic_notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_color" />
+        <!-- القناة الافتراضية لأي إشعار يصل بلا channelId -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="souga_high" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

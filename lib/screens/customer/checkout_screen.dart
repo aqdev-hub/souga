@@ -128,10 +128,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         return;
       }
       final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 15),
-        ),
+        // geolocator 12.x: المعاملان القديمان (locationSettings أُضيف في 13+)
+        desiredAccuracy: LocationAccuracy.high,
+        timeLimit: const Duration(seconds: 15),
       );
       if (!mounted) return;
       setState(() => _locationLatLng =

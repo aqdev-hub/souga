@@ -29,7 +29,6 @@ import '../../providers/auth_provider.dart';
 import '../../services/imagekit_service.dart';
 import '../../services/product_draft_store.dart';
 import '../../utils/app_colors.dart';
-import '../../utils/currencies.dart';
 import '../../widgets/attribute_manager_sheet.dart';
 import '../../widgets/product_form_widgets.dart';
 

@@ -20,10 +20,6 @@ import 'auth_art.dart';
 
 bool _isDark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
 
-const _goldStops = <Color>[
-  Color(0xFF6E4413), Color(0xFFE9B964), Color(0xFFFFF1BE), Color(0xFFE3AE58), Color(0xFF9A6420),
-];
-
 // ════════════════════════════════════════════════════════════════════════════
 class AuthShell extends StatefulWidget {
   final Widget child;

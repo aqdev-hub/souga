@@ -7,10 +7,8 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/add_edit_product_controller.dart';
-import '../models/attribute_favorite.dart';
 import '../models/attribute_model.dart';
 import '../utils/app_colors.dart';
-import '../utils/measure_units.dart';
 import '../utils/ready_colors.dart';
 import 'color_picker_dialog.dart';
 import 'product_form_widgets.dart';

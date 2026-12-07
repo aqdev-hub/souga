@@ -1,5 +1,6 @@
 // lib/screens/customer/profile_screen.dart
 
+import '../shared/privacy_policy_link.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:provider/provider.dart';
@@ -552,6 +553,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _showPolicy(BuildContext ctx, String type) {
+    // ✅ سياسة الخصوصية صارت صفحة كاملة مشتركة (بدل الحوار القديم).
+    if (type == 'privacy') { PrivacyPolicy.open(ctx); return; }
     final isP = type == 'privacy';
     showDialog(context: ctx, builder: (_) => AlertDialog(
       title: Text(isP ? 'سياسة الخصوصية' : 'شروط الاستخدام'),

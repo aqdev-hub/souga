@@ -28,7 +28,7 @@ class _Currency {
 
 const List<_Currency> _kCurrencies = [
   // الخليج أولاً
-  _Currency('SAR', 'ريال سعودي',      '﷼'),
+  _Currency('SAR', 'ريال سعودي',      'ر.س'),
   _Currency('AED', 'درهم إماراتي',    'د.إ'),
   _Currency('KWD', 'دينار كويتي',     'د.ك'),
   _Currency('BHD', 'دينار بحريني',    'د.ب'),

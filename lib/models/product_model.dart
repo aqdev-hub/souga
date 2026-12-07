@@ -1,6 +1,7 @@
 // lib/models/product_model.dart
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../utils/currencies.dart' show normalizeCurrencySymbol;
 import 'gallery_item_model.dart';
 import 'product_option_ref_model.dart';
 
@@ -154,7 +155,8 @@ class ProductModel {
       reviewCount: map['reviewCount'] ?? 0,
       displayWeight:   (map['displayWeight'] as num?)?.toInt() ?? 5,
       currencyCode:   (map['currencyCode']   ?? 'SAR').toString(),
-      currencySymbol: (map['currencySymbol'] ?? 'RS').toString(),
+      currencySymbol: normalizeCurrencySymbol(
+          (map['currencyCode'] ?? 'SAR').toString(), (map['currencySymbol'] ?? 'RS').toString()),
       createdAt: createdAt,
       originalPrice: map['originalPrice'] != null ? (map['originalPrice'] as num).toDouble() : null,
       dealEndsAt: map['dealEndsAt'] is Timestamp ? (map['dealEndsAt'] as Timestamp).toDate() : null,

@@ -454,7 +454,7 @@ class _RefundsTab extends StatelessWidget {
             '${e.partial ? 'رد جزئي ' : 'رد '}${OrderUi.money(e.amount, o.currencySymbol)} إلى ${o.customerName}',
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
         subtitle: Text(
-            'طلب #${o.id.substring(0, 8)} — ${o.customerPhone}\n${o.paymentMethodArabic}'
+            'طلب #${o.id.substring(0, 8)}${o.customerPhone.isEmpty ? '' : ' — ${o.customerPhone}'}\n${o.paymentMethodArabic}'
             '${e.partial ? ' — أصناف أُزيلت قبل الشحن' : ''}',
             style: TextStyle(color: colors.textSecondary, fontSize: 12.5)),
         isThreeLine: true,

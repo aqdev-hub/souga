@@ -1,5 +1,7 @@
 // lib/models/cart_model.dart
 
+import '../utils/currencies.dart' show normalizeCurrencySymbol;
+
 class CartItem {
   final String productId;
   final String name;
@@ -61,7 +63,8 @@ class CartItem {
       image:          map['image']          ?? '',
       sellerId:       map['sellerId']       ?? '',
       sellerName:     map['sellerName']     ?? '',
-      currencySymbol: map['currencySymbol'] ?? 'RS',
+      currencySymbol: normalizeCurrencySymbol(
+          (map['currencyCode'] ?? 'SAR').toString(), (map['currencySymbol'] ?? 'RS').toString()),
       currencyCode:   map['currencyCode']   ?? 'SAR',
       variantId: (map['variantId'] as String?)?.trim().isNotEmpty == true
           ? map['variantId'] as String

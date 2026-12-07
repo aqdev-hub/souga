@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/cart_provider.dart';
+import '../../widgets/purchase_guide.dart';
+import '../../services/purchase_guide_flow.dart';
 import '../../utils/app_colors.dart';
 import '../../widgets/product/product_gallery_view.dart' show ProductImageFrame;
 import 'checkout_screen.dart';
@@ -162,9 +164,18 @@ class CartScreen extends StatelessWidget {
                     ]),
                   )),
                   const SizedBox(height: 8),
-                  ElevatedButton(
-                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CheckoutScreen())),
-                    child: const Text('إتمام الطلب'),
+                  // ✅ إرشاد الشراء: يوجّه لزر إتمام الطلب أثناء تدفق الإرشاد
+                  ListenableBuilder(
+                    listenable: PurchaseGuideFlow.instance,
+                    builder: (context, _) => PurchaseGuide(
+                      active: PurchaseGuideFlow.instance.running,
+                      ring: GuideRing.fit,
+                      hint: 'اضغط لإتمام طلبك',
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CheckoutScreen())),
+                        child: const Text('إتمام الطلب'),
+                      ),
+                    ),
                   ),
                 ]),
               ),

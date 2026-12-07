@@ -23,7 +23,7 @@ class SougaCurrency {
 /// قائمة العملات (الخليج أولاً ثم العربية ثم العالمية). كل عملة تحمل اسمها
 /// الإنجليزي وأسماء بديلة ليعمل البحث بالعربية والإنجليزية والرمز.
 const List<SougaCurrency> kSougaCurrencies = [
-  SougaCurrency('SAR', 'ريال سعودي', '﷼', en: 'Saudi Riyal', aliases: ['SR','ر.س','سعودي']),
+  SougaCurrency('SAR', 'ريال سعودي', 'ر.س', en: 'Saudi Riyal', aliases: ['SR','ر.س','سعودي']),
   SougaCurrency('AED', 'درهم إماراتي', 'د.إ', en: 'UAE Dirham', aliases: ['dirham','اماراتي','إماراتي']),
   SougaCurrency('KWD', 'دينار كويتي', 'د.ك', en: 'Kuwaiti Dinar', aliases: ['كويتي']),
   SougaCurrency('BHD', 'دينار بحريني', 'د.ب', en: 'Bahraini Dinar', aliases: ['بحريني']),
@@ -99,6 +99,20 @@ const List<SougaCurrency> kSougaCurrencies = [
   SougaCurrency('GEL', 'لاري جورجي', '₾', en: 'Georgian Lari', aliases: ['lari','جورجي']),
   SougaCurrency('ISK', 'كرونة آيسلندية', 'kr', en: 'Icelandic Krona', aliases: ['ايسلندي']),
 ];
+
+/// ✅ رمز العملة الصحيح للعرض.
+/// الرمز Unicode «﷼» (U+FDFC) تُظهره الخطوط العربية ككلمة «ريال» بجانب المبلغ،
+/// وهذا غير مقصود؛ فللريال السعودي نعرض «ر.س» (والمنتجات/الطلبات القديمة
+/// المخزَّنة بـ «﷼» أو «RS» تُصحَّح عند القراءة دون تعديل البيانات المخزّنة).
+/// بقية العملات (ومنها الريال الإيراني «﷼») لا تتغير.
+String normalizeCurrencySymbol(String code, String symbol) {
+  final sym = symbol.trim();
+  if (code.toUpperCase() == 'SAR' &&
+      (sym.isEmpty || sym == '\uFDFC' || sym == 'RS' || sym == 'ريال')) {
+    return 'ر.س';
+  }
+  return sym.isEmpty ? 'RS' : sym;
+}
 
 /// ✅ تنسيق موحّد للمبالغ في كل التطبيق:
 ///  • فواصل آلاف:   15000   → 15,000

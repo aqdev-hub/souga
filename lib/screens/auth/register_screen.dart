@@ -1,5 +1,6 @@
 // lib/screens/auth/register_screen.dart
 
+import '../shared/privacy_policy_link.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -292,15 +293,17 @@ class _RegisterScreenState extends State<RegisterScreen>
                       fontStyle: FontStyle.italic),
                   textAlign: TextAlign.center),
             ],
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
+            const PrivacyConsentNote(),
+            const SizedBox(height: 8),
             Consumer<AuthProvider>(
-              builder: (_, auth, __) => ElevatedButton(
-                onPressed: auth.isLoading ? null : _registerCustomer,
-                child: auth.isLoading
-                    ? const SizedBox(height: 22, width: 22,
-                        child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 2))
-                    : const Text('إنشاء حساب مشتري'),
+              builder: (_, auth, __) => SizedBox(
+                width: double.infinity,
+                child: AuthPrimaryButton(
+                  label: 'إنشاء حساب مشتري',
+                  busy: auth.isLoading,
+                  onPressed: auth.isLoading ? null : _registerCustomer,
+                ),
               ),
             ),
             const SizedBox(height: 16),
@@ -368,15 +371,17 @@ class _RegisterScreenState extends State<RegisterScreen>
                       fontStyle: FontStyle.italic),
                   textAlign: TextAlign.center),
             ],
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
+            const PrivacyConsentNote(),
+            const SizedBox(height: 8),
             Consumer<AuthProvider>(
-              builder: (_, auth, __) => ElevatedButton(
-                onPressed: auth.isLoading ? null : _registerSeller,
-                child: auth.isLoading
-                    ? const SizedBox(height: 22, width: 22,
-                        child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 2))
-                    : const Text('إنشاء حساب بائع'),
+              builder: (_, auth, __) => SizedBox(
+                width: double.infinity,
+                child: AuthPrimaryButton(
+                  label: 'إنشاء حساب بائع',
+                  busy: auth.isLoading,
+                  onPressed: auth.isLoading ? null : _registerSeller,
+                ),
               ),
             ),
             const SizedBox(height: 16),

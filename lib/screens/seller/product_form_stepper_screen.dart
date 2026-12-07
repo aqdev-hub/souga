@@ -15,9 +15,8 @@
 //   مرئية 0 "المعلومات الأساسية" = بيانات[الفئة + معلومات أساسية]
 //   مرئية 1 "الخصائص"           = بيانات[مواصفات + اختيار متغيرات (+تركيبات اختيارية متقدمة)]
 //   مرئية 2 "الصور"              = بيانات[معرض/صور فقط من خطوة الأخيرة]
-//   مرئية 3 "النشر"              = بيانات[مراجعة ونشر من نفس الخطوة الأخيرة]
+//   مرئية 3 "النشر"              = بيانات[الوصفان (مختصر + تفصيلي) + مراجعة ونشر]
 
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -30,7 +29,6 @@ import '../../providers/auth_provider.dart';
 import '../../services/imagekit_service.dart';
 import '../../services/product_draft_store.dart';
 import '../../utils/app_colors.dart';
-import '../../utils/currencies.dart';
 import '../../widgets/attribute_manager_sheet.dart';
 import '../../widgets/product_form_widgets.dart';
 
@@ -197,7 +195,8 @@ class _ProductFormStepperScreenState extends State<ProductFormStepperScreen> {
       case 2:
         return [AddEditProductController.stepGalleryReview];
       default:
-        return const [];
+        // ✅ الخطوة الأخيرة: الوصفان (المختصر والتفصيلي) يُتحقَّق منهما قبل النشر.
+        return [AddEditProductController.stepDescriptions];
     }
   }
 
@@ -607,61 +606,6 @@ class _BasicInfoStep extends StatefulWidget {
 class _BasicInfoStepState extends State<_BasicInfoStep> {
   AddEditProductController get controller => widget.controller;
 
-  // ✅ إعادة تفعيل ميزة "تحسين الوصف بالذكاء الاصطناعي" — تُظهر زر التحسين
-  // بعد 2 ثانية من توقّف البائع عن الكتابة (Debounce)، بنفس سلوك الشاشة
-  // القديمة add_product_screen.dart تماماً.
-  Timer? _descDebounceTimer;
-  bool _showEnhanceButton = false;
-
-  @override
-  void initState() {
-    super.initState();
-    controller.descCtrl.addListener(_onDescriptionChanged);
-    controller.shortDescCtrl.addListener(_onDescriptionChanged);
-  }
-
-  @override
-  void dispose() {
-    _descDebounceTimer?.cancel();
-    controller.descCtrl.removeListener(_onDescriptionChanged);
-    controller.shortDescCtrl.removeListener(_onDescriptionChanged);
-    super.dispose();
-  }
-
-  void _onDescriptionChanged() {
-    _descDebounceTimer?.cancel();
-    if (_showEnhanceButton) setState(() => _showEnhanceButton = false);
-    // ✅ يظهر الزر بسرعة (نصف ثانية بعد التوقف) ما إن يكتب البائع 5 أحرف
-    // أو أكثر في الوصف المختصر أو التفصيلي — ويحسّن الحقلين معاً.
-    if (controller.descCtrl.text.trim().length < 5 &&
-        controller.shortDescCtrl.text.trim().length < 5) { return; }
-    _descDebounceTimer = Timer(const Duration(milliseconds: 500), () {
-      if (mounted) setState(() => _showEnhanceButton = true);
-    });
-  }
-
-  Future<void> _enhanceDescription() async {
-    final colors = context.colors;
-    final rootId = controller.selectedCategory != null
-        ? AddEditProductController.rootCategoryId(controller.selectedCategory!)
-        : '';
-    await controller.enhanceDescription(category: rootId, priceText: controller.priceCtrl.text.trim());
-    if (!mounted) return;
-    if (controller.descriptionEnhanceError == null) {
-      setState(() => _showEnhanceButton = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: const Text('✨ تم تحسين الوصف المختصر والتفصيلي'),
-        backgroundColor: colors.success,
-        duration: const Duration(seconds: 2),
-      ));
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('❌ ${controller.descriptionEnhanceError}'),
-        backgroundColor: colors.error,
-      ));
-    }
-  }
-
   // ✅ جديد — "+ إضافة فئة فرعية أخرى": يفتح حواراً لإدخال اسم فئة فرعية
   // مقترَحة غير موجودة رسمياً بعد (نصّي بحت، لا يُنشئ فئة حقيقية).
   void _showAddCustomSubcategoryDialog(BuildContext context) {
@@ -742,46 +686,6 @@ class _BasicInfoStepState extends State<_BasicInfoStep> {
             controller: controller.nameCtrl,
             decoration: const InputDecoration(hintText: 'اكتب اسم المنتج', isDense: true),
           ),
-          const SizedBox(height: 16),
-
-          _requiredLabel(context, 'الوصف المختصر'),
-          const SizedBox(height: 6),
-          TextField(
-            controller: controller.shortDescCtrl,
-            decoration: const InputDecoration(hintText: 'اكتب وصفاً مختصراً للمنتج', isDense: true),
-          ),
-          const SizedBox(height: 16),
-
-          _requiredLabel(context, 'الوصف التفصيلي'),
-          const SizedBox(height: 6),
-          TextField(
-            controller: controller.descCtrl,
-            maxLines: 4,
-            decoration: const InputDecoration(
-              hintText: 'اكتب وصفاً تفصيلياً عن المنتج',
-              alignLabelWithHint: true, isDense: true,
-            ),
-          ),
-          // ✅ زر "حسّن الوصف بالذكاء الاصطناعي" — يظهر فقط بعد أن يتوقف
-          // البائع عن الكتابة (Debounce) ويكون الوصف ≥10 أحرف، بنفس سلوك
-          // الشاشة القديمة تماماً — إعادة تفعيل لميزة كانت متوقفة.
-          if (_showEnhanceButton || controller.isEnhancingDescription) ...[
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerRight,
-              child: OutlinedButton.icon(
-                onPressed: controller.isEnhancingDescription ? null : _enhanceDescription,
-                icon: controller.isEnhancingDescription
-                    ? SizedBox(width: 14, height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary))
-                    : Icon(Icons.auto_awesome, size: 16, color: colors.primary),
-                label: Text(
-                  controller.isEnhancingDescription ? 'جاري التحسين...' : 'حسّن الوصفين بالذكاء الاصطناعي',
-                  style: TextStyle(color: colors.primary, fontSize: 12.5),
-                ),
-              ),
-            ),
-          ],
           const SizedBox(height: 16),
 
           _requiredLabel(context, 'الفئة الرئيسية'),
@@ -2163,6 +2067,101 @@ class _TipRow extends StatelessWidget {
   }
 }
 
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  ✅ الوصفان (المختصر + التفصيلي) في الخطوة الأخيرة مع زر الذكاء الاصطناعي
+//  الظاهر دائماً: يراجع الاسم والفئة والخصائص والسعر والصور ثم يولّد وصفين
+//  تسويقيين جديدين (لا يعيد صياغة ما كُتب).
+// ═══════════════════════════════════════════════════════════════════════════
+class _DescriptionsCard extends StatelessWidget {
+  final AddEditProductController controller;
+  const _DescriptionsCard({required this.controller});
+
+  Future<void> _generate(BuildContext context) async {
+    final colors = context.colors;
+    final messenger = ScaffoldMessenger.of(context);
+    FocusScope.of(context).unfocus();
+    final rootId = controller.selectedCategory != null
+        ? AddEditProductController.rootCategoryId(controller.selectedCategory!)
+        : '';
+    await controller.enhanceDescription(category: rootId, priceText: controller.displayPriceText);
+    final err = controller.descriptionEnhanceError;
+    messenger.showSnackBar(SnackBar(
+      content: Text(err == null ? '✨ تم توليد الوصفين بنجاح — راجعهما وعدّل ما تشاء' : '❌ $err'),
+      backgroundColor: err == null ? colors.success : colors.error,
+      duration: const Duration(seconds: 3),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final busy = controller.isEnhancingDescription;
+        return _SectionCard(
+          title: 'وصف المنتج',
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            // زر بارز دائم الظهور (حتى والحقلان فارغان)
+            SizedBox(
+              width: double.infinity,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: [colors.primary, colors.primary.withValues(alpha: 0.75)]),
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: [BoxShadow(color: colors.primary.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 4))],
+                ),
+                child: ElevatedButton.icon(
+                  onPressed: busy ? null : () => _generate(context),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.transparent,
+                    disabledBackgroundColor: Colors.transparent,
+                    shadowColor: Colors.transparent,
+                    foregroundColor: Colors.white,
+                    disabledForegroundColor: Colors.white70,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: busy
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Icon(Icons.auto_awesome, size: 20),
+                  label: Text(busy ? 'يراجع المنتج ويكتب الوصفين...' : '✨ اكتب الوصفين بالذكاء الاصطناعي',
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text('يراجع اسم المنتج وفئته وخصائصه وسعره وصوره ثم يكتب وصفين تسويقيين جاهزين.',
+                style: TextStyle(fontSize: 11, color: colors.textSecondary)),
+            const SizedBox(height: 16),
+            _requiredLabel(context, 'الوصف المختصر'),
+            const SizedBox(height: 6),
+            TextField(
+              controller: controller.shortDescCtrl,
+              enabled: !busy,
+              maxLength: 110,
+              decoration: const InputDecoration(hintText: 'اكتب وصفاً مختصراً للمنتج', isDense: true, counterText: ''),
+            ),
+            const SizedBox(height: 16),
+            _requiredLabel(context, 'الوصف التفصيلي'),
+            const SizedBox(height: 6),
+            TextField(
+              controller: controller.descCtrl,
+              enabled: !busy,
+              maxLines: 5,
+              decoration: const InputDecoration(
+                hintText: 'اكتب وصفاً تفصيلياً عن المنتج',
+                alignLabelWithHint: true, isDense: true,
+              ),
+            ),
+          ]),
+        );
+      },
+    );
+  }
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 //  خطوة مرئية 3 — النشر (مراجعة)
 // ═══════════════════════════════════════════════════════════════════════════
@@ -2192,6 +2191,7 @@ class _ReviewStep extends StatelessWidget {
     final brandText = controller.attributeValues['brand'] ?? '';
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _DescriptionsCard(controller: controller),
       _SectionCard(
         title: 'مراجعة المنتج',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -1,5 +1,7 @@
 // lib/models/order_model.dart
 
+import '../utils/currencies.dart' show normalizeCurrencySymbol;
+
 class OrderItem {
   final String productId;
   final String name;
@@ -111,6 +113,8 @@ class OrderModel {
   final String status;
   final ShippingAddress shippingAddress;
   final DateTime createdAt;
+  /// ✅ false = الطلب القديم لا يحمل createdAt؛ لا نخترع له وقتاً (يُعرض «غير متوفر»).
+  final bool hasCreatedAt;
   // ✅ عملة هذا الطلب تحديداً (كل طلب يخص بائعاً واحداً وعملة واحدة فقط).
   final String currencyCode;
   final String currencySymbol;
@@ -172,6 +176,7 @@ class OrderModel {
     required this.status,
     required this.shippingAddress,
     required this.createdAt,
+    this.hasCreatedAt = true,
     this.currencyCode   = 'SAR',
     this.currencySymbol = 'ر.س',
     this.subtotal = 0,
@@ -305,9 +310,11 @@ class OrderModel {
       status: map['status'] ?? pending,
       shippingAddress: ShippingAddress.fromMap(
           Map<String, dynamic>.from(map['shippingAddress'] as Map? ?? {})),
-      createdAt: _dt(map['createdAt']) ?? DateTime.now(),
+      createdAt: _dt(map['createdAt']) ?? DateTime.fromMillisecondsSinceEpoch(0),
+      hasCreatedAt: _dt(map['createdAt']) != null,
       currencyCode:   (map['currencyCode']   ?? 'SAR').toString(),
-      currencySymbol: (map['currencySymbol'] ?? 'ر.س').toString(),
+      currencySymbol: normalizeCurrencySymbol(
+          (map['currencyCode'] ?? 'SAR').toString(), (map['currencySymbol'] ?? 'ر.س').toString()),
       subtotal: map['subtotal'] != null ? d(map['subtotal']) : total,
       shippingFee: d(map['shippingFee']),
       paymentStatus: (map['paymentStatus'] ?? '').toString(),

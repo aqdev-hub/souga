@@ -6,6 +6,9 @@ import '../../models/order_model.dart';
 import '../../services/orders_api.dart';
 import '../../utils/app_colors.dart';
 import '../../utils/order_ui.dart';
+import '../../widgets/order_date_line.dart';
+import '../../widgets/order_list_tools.dart';
+import '../../widgets/order_filter_bar.dart';
 import 'admin_payments_screen.dart';
 
 class AdminOrdersScreen extends StatefulWidget {
@@ -17,23 +20,81 @@ class AdminOrdersScreen extends StatefulWidget {
 }
 
 class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
-  late String _filter; // all | action | <status>
+  late OrderStatusFilter _status;
+  OrderProductFilter? _product;
 
   @override
   void initState() {
     super.initState();
-    _filter = widget.filterStatus ?? 'all';
+    // التوافق مع الاستدعاءات القديمة (filterStatus نصي من لوحة المدير).
+    switch (widget.filterStatus) {
+      case 'pending': _status = OrderStatusFilter.fresh; break;
+      case 'confirmed':
+      case 'shipped': _status = OrderStatusFilter.preparing; break;
+      case 'disputed': _status = OrderStatusFilter.disputed; break;
+      case 'completed': _status = OrderStatusFilter.completed; break;
+      case 'cancelled': _status = OrderStatusFilter.cancelled; break;
+      case 'action': _status = OrderStatusFilter.needsAction; break;
+      default: _status = OrderStatusFilter.all;
+    }
   }
 
-  bool _match(OrderModel o) {
-    if (_filter == 'all') return true;
-    if (_filter == 'action') {
-      return o.paymentStatus == 'refund_pending' ||
-          o.paymentStatus == 'awaiting_verification' ||
-          o.status == OrderModel.disputed ||
-          o.deliveryAttempts >= 5;
+  bool _match(OrderModel o) => _status.matches(o);
+
+  /// ترحيل واحد: إضافة productIds للطلبات القديمة كي تظهر في التصفية بالمنتج.
+  /// يبدأ بتجربة جافة (بلا كتابة) تعرض العدد، ثم ينفّذ بعد تأكيد المدير. آمن ومتكرر.
+  Future<void> _backfillProductIds() async {
+    final messenger = ScaffoldMessenger.of(context);
+    Future<({int needs, String? error})> scan(bool dry) async {
+      var needs = 0;
+      var cursor = '';
+      while (true) {
+        final r = await OrdersApi.adminBackfillProductIds(dryRun: dry, cursor: cursor);
+        if (!r.ok) return (needs: needs, error: r.message);
+        needs += (r.data['needsBackfill'] as num?)?.toInt() ?? 0;
+        if (r.data['done'] == true) break;
+        cursor = (r.data['cursor'] ?? '').toString();
+        if (cursor.isEmpty) break;
+      }
+      return (needs: needs, error: null);
     }
-    return o.status == _filter;
+
+    messenger.showSnackBar(const SnackBar(content: Text('جارٍ فحص الطلبات القديمة…')));
+    final dry = await scan(true);
+    if (!mounted) return;
+    if (dry.error != null) {
+      messenger.showSnackBar(OrderUi.snack(context, dry.error!, error: true));
+      return;
+    }
+    if (dry.needs == 0) {
+      messenger.showSnackBar(OrderUi.snack(context, 'لا توجد طلبات قديمة تحتاج ترحيلاً ✅'));
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('ترحيل الطلبات القديمة'),
+        content: Text('يوجد ${dry.needs} طلباً قديماً بلا حقل productIds.\n'
+            'سيُضاف هذا الحقل فقط (قائمة معرّفات المنتجات) ليظهر الطلب عند التصفية بمنتج. '
+            'لا يُغيَّر أي مبلغ أو حالة. العملية آمنة ويمكن تكرارها.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ترحيل الآن')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final run = await scan(false);
+    if (!mounted) return;
+    messenger.showSnackBar(run.error != null
+        ? OrderUi.snack(context, run.error!, error: true)
+        : OrderUi.snack(context, 'تم ترحيل ${run.needs} طلباً ✅'));
+  }
+
+  Query<Map<String, dynamic>> _ordersQuery() {
+    Query<Map<String, dynamic>> q = FirebaseFirestore.instance.collection('orders');
+    if (_product != null) q = q.where('productIds', arrayContains: _product!.id);
+    return q.orderBy('createdAt', descending: true).limit(300);
   }
 
   Future<void> _markRefunded(OrderModel o) async {
@@ -81,6 +142,11 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
         title: const Text('إدارة الطلبات'),
         actions: [
           IconButton(
+            tooltip: 'ترحيل الطلبات القديمة للتصفية بالمنتج',
+            icon: const Icon(Icons.sync_alt_rounded),
+            onPressed: _backfillProductIds,
+          ),
+          IconButton(
             tooltip: 'المدفوعات والنزاعات',
             icon: const Icon(Icons.fact_check_outlined),
             onPressed: () => Navigator.push(context,
@@ -89,32 +155,18 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
         ],
       ),
       body: Column(children: [
-        SizedBox(
-          height: 50,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            children: [
-              for (final f in const [
-                ['all', 'الكل'], ['action', 'تحتاج إجراء'], ['pending', 'جديدة'],
-                ['confirmed', 'قيد التجهيز'], ['shipped', 'في الطريق'],
-                ['disputed', 'نزاعات'], ['completed', 'مكتملة'], ['cancelled', 'ملغاة'],
-              ])
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: ChoiceChip(
-                    label: Text(f[1]),
-                    selected: _filter == f[0],
-                    onSelected: (_) => setState(() => _filter = f[0]),
-                  ),
-                ),
-            ],
-          ),
+        OrderFilterBar(
+          isAdmin: true,
+          status: _status,
+          onStatus: (v) => setState(() => _status = v),
+          product: _product,
+          onProduct: (v) => setState(() => _product = v),
         ),
         Expanded(
           child: StreamBuilder<QuerySnapshot>(
-            stream: FirebaseFirestore.instance.collection('orders')
-                .orderBy('createdAt', descending: true).limit(300).snapshots(),
+            // ✅ تصفية بمنتج على مستوى الاستعلام (array-contains على productIds) —
+            // تحتاج فهرس productIds+createdAt وترحيل الطلبات القديمة (راجع REPORT_BATCH4).
+            stream: _ordersQuery().snapshots(),
             builder: (context, snap) {
               if (snap.connectionState == ConnectionState.waiting) {
                 return const Center(child: CircularProgressIndicator());
@@ -123,6 +175,13 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
                   .map((d) => OrderModel.fromMap(d.data() as Map<String, dynamic>, d.id))
                   .where(_match)
                   .toList();
+              if (snap.hasError) {
+                return Center(child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(_product != null
+                      ? 'تعذّر تحميل الطلبات المصفّاة. تأكد من نشر فهرس productIds (راجع التقرير).'
+                      : 'تعذّر تحميل الطلبات.', textAlign: TextAlign.center)));
+              }
               if (orders.isEmpty) return const Center(child: Text('لا توجد طلبات'));
               return ListView.builder(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
@@ -143,14 +202,19 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
                           child: Text(o.statusArabic, style: TextStyle(color: sc, fontSize: 12)),
                         ),
                       ]),
+                      const SizedBox(height: 6),
+                      OrderDateLine(order: o),
                       const SizedBox(height: 8),
-                      Text('المشتري: ${o.customerName} — ${o.customerPhone}',
+                      OrderProductsPreview(order: o, maxRows: 3, highlightProductId: _product?.id),
+                      const SizedBox(height: 6),
+                      Text('المشتري: ${o.customerName}${o.customerPhone.isEmpty ? '' : ' — ${o.customerPhone}'}',
                           style: TextStyle(color: colors.textSecondary, fontSize: 13)),
                       Text('البائع: ${o.sellerName}', style: TextStyle(color: colors.textSecondary, fontSize: 13)),
                       Text('${o.paymentMethodArabic}${o.paymentStatusArabic.isNotEmpty ? ' — ${o.paymentStatusArabic}' : ''}',
                           style: TextStyle(color: colors.textSecondary, fontSize: 12.5)),
                       Text('الإجمالي: ${OrderUi.money(o.totalAmount, o.currencySymbol)}',
                           style: TextStyle(fontWeight: FontWeight.bold, color: colors.primary)),
+                      OrderReasonLine(order: o),
                       if (o.paymentStatus == 'refund_pending' || o.deliveryAttempts >= 5)
                         Padding(
                           padding: const EdgeInsets.only(top: 8),

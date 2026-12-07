@@ -1,5 +1,6 @@
 // lib/screens/admin/admin_profile_screen.dart
 
+import '../shared/privacy_policy_link.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
@@ -223,6 +224,8 @@ class AdminProfileScreen extends StatelessWidget {
 
   // ── سياسة الخصوصية / شروط الاستخدام ─────────────────────────────────────
   void _showPolicy(BuildContext context, String type) {
+    // ✅ سياسة الخصوصية صارت صفحة كاملة مشتركة (بدل الحوار القديم).
+    if (type == 'privacy') { PrivacyPolicy.open(context); return; }
     final isPrivacy = type == 'privacy';
     showDialog(
       context: context,

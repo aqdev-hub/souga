@@ -35,7 +35,9 @@ class PushNotificationService {
   static const String _serverUrl = ApiClient.serverBaseUrl;
   static bool _listenersAttached = false;
   static String? _initializedUid;
-  static final Map<String, DateTime> _chatThrottle = {};
+  /// المحادثة المفتوحة حالياً على الشاشة (تُضبط من ChatScreen) — لا نُظهر
+  /// بانراً لرسالة تخص المحادثة التي يقرؤها المستخدم الآن.
+  static String? activeChatRoomId;
   static const String _guestTopic = 'guests';
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -155,6 +157,8 @@ class PushNotificationService {
     final title = (n?.title ?? d['title'] ?? '').toString();
     final body  = (n?.body  ?? d['body']  ?? '').toString();
     if (title.isEmpty && body.isEmpty) return;
+    if (d['type'] == 'chat' && activeChatRoomId != null &&
+        d['referenceId'] == activeChatRoomId) { return; }
     InAppBanner.show(
       title: title.isEmpty ? 'سوجا' : title,
       body: body,
@@ -195,30 +199,33 @@ class PushNotificationService {
   }
 
   /// إشعار رسالة محادثة للطرف الآخر (السيرفر يتحقق أن الطرفين في الغرفة).
-  /// مُخنَّق (لكل غرفة مرة كل 15ث) حتى لا تُغرق المستلم ولا تستهلك حد الإرسال.
+  /// كل رسالة تُرسل (بلا إسقاط)؛ السيرفر يدمج إشعارات الغرفة الواحدة بنفس
+  /// الـtag فيظهر آخر نص فقط في شريط الإشعارات (مثل تيليجرام).
+  /// محاولة ثانية واحدة عند فشل الشبكة أو تأخر استيقاظ السيرفر (Render).
   static Future<void> notifyChat({
     required String receiverId,
     required String roomId,
     required String senderName,
     required String text,
   }) async {
-    final last = _chatThrottle[roomId];
-    if (last != null && DateTime.now().difference(last).inSeconds < 15) return;
-    _chatThrottle[roomId] = DateTime.now();
-    try {
-      await http.post(
-        Uri.parse('$_serverUrl/notify-user'),
-        headers: await ApiClient.authHeaders(),
-        body: jsonEncode({
-          'userId': receiverId,
-          'title': '💬 $senderName',
-          'body': text.length > 120 ? '${text.substring(0, 120)}…' : text,
-          'type': 'chat',
-          'referenceId': roomId,
-        }),
-      ).timeout(const Duration(seconds: 20));
-    } catch (e) {
-      debugPrint('[Push] notifyChat error: $e');
+    final body = jsonEncode({
+      'userId': receiverId,
+      'title': senderName,
+      'body': text.length > 120 ? '${text.substring(0, 120)}…' : text,
+      'type': 'chat',
+      'referenceId': roomId,
+    });
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final res = await http.post(
+          Uri.parse('$_serverUrl/notify-user'),
+          headers: await ApiClient.authHeaders(),
+          body: body,
+        ).timeout(const Duration(seconds: 45));
+        if (res.statusCode < 500) return; // نجاح أو رفض نهائي (403…)
+      } catch (e) {
+        debugPrint('[Push] notifyChat attempt ${attempt + 1} error: $e');
+      }
     }
   }
 

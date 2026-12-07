@@ -73,6 +73,25 @@ class OrderUi {
     return '${d.year}/${two(d.month)}/${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
   }
 
+  static const _months = [
+    'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+    'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+  ];
+
+  /// ✅ «20 نوفمبر 2026 • 08:45 ص» بتوقيت جهاز المستخدم (toLocal).
+  /// بلا اعتماد على intl/locale حتى لا يتطلب initializeDateFormatting.
+  static String orderDateTime(DateTime d) {
+    final l = d.toLocal();
+    final h12 = l.hour % 12 == 0 ? 12 : l.hour % 12;
+    final mm = l.minute.toString().padLeft(2, '0');
+    final ap = l.hour < 12 ? 'ص' : 'م';
+    return '${l.day} ${_months[l.month - 1]} ${l.year} • ${h12.toString().padLeft(2, '0')}:$mm $ap';
+  }
+
+  /// نص تاريخ إنشاء الطلب أو null إن لم يكن مسجلاً (طلب قديم) — لا نخترع وقتاً.
+  static String? createdAtLabel(OrderModel o) =>
+      o.hasCreatedAt ? orderDateTime(o.createdAt) : null;
+
   static const Map<String, String> disputeReasons = {
     'not_received': 'لم أستلم الطلب',
     'damaged': 'المنتج تالف',

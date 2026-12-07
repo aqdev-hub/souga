@@ -31,8 +31,8 @@ import 'deep_link_service.dart';
 
 class AppUpdateService {
   // قيم احتياطية فقط إن تعذّرت قراءة معلومات الحزمة
-  static String _currentVersion     = '1.3.1';
-  static int    _currentBuildNumber = 7;
+  static String _currentVersion     = '1.4.0';
+  static int    _currentBuildNumber = 9;
 
   static final FirebaseFirestore _fs = FirebaseFirestore.instance;
 
@@ -48,7 +48,14 @@ class AppUpdateService {
     }
   }
 
+  /// نسخ المتاجر الخارجية (Uptodown…) تُبنى بـ:
+  ///   flutter build apk --release --dart-define=STORE_BUILD=true
+  /// فيُعطَّل التحديث الذاتي (روابط تنزيل APK خارجية) لأن المتجر هو من يوزّع
+  /// التحديثات، وتجنباً لمخالفة سياسات المتاجر.
+  static const bool _storeBuild = bool.fromEnvironment('STORE_BUILD');
+
   static Future<AppUpdateInfo?> checkForUpdate() async {
+    if (_storeBuild) { return null; }
     try {
       final doc = await _fs
           .collection('app_config')

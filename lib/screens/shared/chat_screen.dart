@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import '../../models/chat_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/chat_service.dart';
+import '../../services/push_notification_service.dart';
 import '../../services/imagekit_service.dart';
 import '../../utils/app_colors.dart';
 import '../../utils/search_text.dart';
@@ -53,6 +54,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    PushNotificationService.activeChatRoomId = widget.roomId;
     final uid = context.read<AuthProvider>().currentUser?.uid;
     if (uid != null) {
       ChatService.markRead(roomId: widget.roomId, myUid: uid);
@@ -61,6 +63,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    if (PushNotificationService.activeChatRoomId == widget.roomId) {
+      PushNotificationService.activeChatRoomId = null;
+    }
     _ctrl.dispose();
     _searchCtrl.dispose();
     _scrollCtrl.dispose();

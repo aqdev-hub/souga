@@ -254,16 +254,12 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> with SingleTickerProvid
                       const SizedBox(height: 22),
                       SizedBox(
                         width: double.infinity,
-                        height: 52,
-                        child: ElevatedButton(
+                        child: AuthPrimaryButton(
+                          label: 'تأكيد',
+                          busy: busy,
                           onPressed: (_codeReady && !busy)
                               ? () => _verify(_otpKey.currentState?.value ?? '')
                               : null,
-                          child: busy
-                              ? const SizedBox(
-                                  height: 22, width: 22,
-                                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                              : const Text('تأكيد'),
                         ),
                       ),
                       const SizedBox(height: 12),

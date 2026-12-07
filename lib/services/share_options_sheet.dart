@@ -23,12 +23,23 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../models/gallery_item_model.dart';
+import 'update_service.dart';
 
 // ════════════════════════════════════════════════════════════════════════════
 //  ثوابت
 // ════════════════════════════════════════════════════════════════════════════
 
 const String _kProductBase = 'https://souga-5fdb3.web.app/product';
+const String _kSiteHost    = 'souga-5fdb3.web.app';
+
+/// رابط التحميل المباشر للتطبيق (APK) — رقم الإصدار يُؤخذ ديناميكياً من
+/// نسخة التطبيق المثبّتة (pubspec version) فيتغيّر الرابط تلقائياً مع كل إصدار.
+/// ملاحظة: يفترض أن وسم الإصدار في GitHub Releases هو `v<version>` وأن اسم
+/// الملف `app-release.apk` (نفس نمط الرابط الحالي v1.3.1).
+String sougaApkUrl([String? version]) {
+  final v = (version ?? AppUpdateService.currentVersion).trim();
+  return 'https://github.com/aqdev-hub/souga/releases/download/v$v/app-release.apk';
+}
 
 const Color _kCrimson  = Color(0xFFDC143C);
 const Color _kCrimsonD = Color(0xFF7A0021);
@@ -78,74 +89,43 @@ class SougaAdText {
   final ShareProductData d;
   const SougaAdText(this.d);
 
+  /// نص مشاركة قصير وتسويقي:
+  ///   سطر جذب + السعر (برمز العملة) + المتجر + رابط المنتج + رابط التحميل المباشر.
   String build({String? prefix, bool forReel = false, bool forStory = false}) {
-    final ad     = d.adText.trim();
-    final hasAd  = ad.isNotEmpty;
-
-    // Hook: إما النص من Gemini أو عنوان افتراضي جذاب
-    final hook = hasAd ? ad : _buildHook();
-
-    // تحقق من التكرار
-    final needsPrice = !_contains(hook, [d.productPrice, d.currencySymbol]);
-    final needsStore = d.storeName.isNotEmpty &&
-        !_contains(hook, [d.storeName]);
-    final needsCta   = !_contains(hook, ['اطلب', 'تسوق', 'شاهد', 'احصل']);
-
     final buf = StringBuffer();
-
     if (prefix != null && prefix.isNotEmpty) {
       buf.writeln(prefix);
-      buf.writeln();
     }
-
-    buf.write(hook);
-
-    if (needsPrice || needsStore) {
-      buf.writeln();
-    }
-    if (needsPrice) buf.write('\n💰 ${d.productPrice} ${d.currencySymbol}');
-    if (needsStore) buf.write('\n🏪 ${d.storeName}');
-
+    buf.writeln(_hook());
     buf.writeln();
-    if (needsCta) {
-      buf.write('\n🛒 اطلب الآن: ${d.webLink}');
-    } else {
-      buf.write('\n🔗 ${d.webLink}');
-    }
-
-    final result = buf.toString().trim();
-
-    debugPrint('[Souga Share] ────────────────────');
-    debugPrint('[Souga Share] product : ${d.productId}');
-    debugPrint('[Souga Share] webLink : ${d.webLink}');
-    debugPrint('[Souga Share] text    :\n$result');
-    debugPrint('[Souga Share] ────────────────────');
-
-    return result;
+    buf.writeln('💰 ${d.productPrice} ${d.currencySymbol}');
+    if (d.storeName.isNotEmpty) buf.writeln('🏪 ${d.storeName}');
+    buf.writeln();
+    buf.writeln('🛒 اطلب الآن:');
+    buf.writeln(d.webLink);
+    buf.writeln();
+    buf.writeln('📲 للتحميل المباشر للتطبيق اضغط على الرابط التالي:');
+    buf.write(sougaApkUrl());
+    return buf.toString().trim();
   }
 
   String buildReel()  => build(prefix: '🎬 ${d.storeName}', forReel:  true);
   String buildStory() => build(prefix: '✨ ${d.storeName}', forStory: true);
 
-  // ── Hook ذكي بدون Gemini ────────────────────────────────────────────────
-  String _buildHook() {
-    final name = d.productName.trim();
-    final desc = _shortDesc();
-
-    if (desc.isEmpty) {
-      return '✨ $name\n\nجودة لا تُضاهى بسعر لا يُقاوم.';
+  /// سطر الجذب: نص الإعلان إن كان قصيراً، وإلا أول جملة منه، وإلا اسم المنتج.
+  String _hook() {
+    final ad = d.adText.trim();
+    if (ad.isNotEmpty) {
+      final firstLine = ad.split('\n').firstWhere((l) => l.trim().isNotEmpty, orElse: () => '').trim();
+      if (firstLine.isNotEmpty && firstLine.length <= 110) return firstLine;
+      if (firstLine.length > 110) {
+        final cut = firstLine.substring(0, 110);
+        final e = [cut.lastIndexOf('.'), cut.lastIndexOf('!'), cut.lastIndexOf('؟')].reduce((x, y) => x > y ? x : y);
+        return (e > 40 ? cut.substring(0, e + 1) : '${cut.trim()}…');
+      }
     }
-    return '✨ $name\n\n$desc';
+    return '✨ ${d.productName.trim()}';
   }
-
-  String _shortDesc() {
-    final desc = d.productDescription.trim();
-    if (desc.isEmpty) return '';
-    return desc.length > 80 ? '${desc.substring(0, 80)}...' : desc;
-  }
-
-  bool _contains(String text, List<String> terms) =>
-      terms.any((t) => t.isNotEmpty && text.contains(t));
 }
 
 /// أول رابط فيديو في معرض المنتج (أو '' إن لم يوجد) — يستخدمه كل مواضع المشاركة.
@@ -296,7 +276,7 @@ class _ShareSheetState extends State<_ShareSheet> {
         'كل صور المنتج كألبوم — مثالي للمنشور'),
     _Opt('single',   Icons.photo_outlined,          Color(0xFFE91E8C),
         'الصورة الرئيسية',
-        'صورة واحدة احترافية مع النص التسويقي'),
+        'بطاقة مصمَّمة: إطار ملوّن + السعر + المتجر (بلا اقتطاع)'),
     _Opt('video',    Icons.videocam_outlined,       Color(0xFF00A86B),
         'فيديو المنتج',
         'مشاركة فيديو المنتج مع النص التسويقي (إن وُجد)'),
@@ -367,21 +347,24 @@ class _ShareSheetState extends State<_ShareSheet> {
     if (mounted) Navigator.pop(context);
   }
 
-  // ── Single: صورة رئيسية واحدة ────────────────────────────────────────────
+  // ── Single: الصورة الرئيسية كبطاقة إعلانية مصمَّمة (بلا اقتطاع) ─────────
   Future<void> _doSingle() async {
-    setState(() => _loadingLabel = 'جاري تحضير الصورة...');
+    setState(() => _loadingLabel = 'جاري تصميم بطاقة الصورة...');
     final d    = widget.data;
     final text = SougaAdText(d).build();
 
-    if (d.imageUrls.isEmpty) {
-      await Share.share(text, subject: d.productName);
+    final card = d.imageUrls.isEmpty ? null : await SougaMediaBuilder.buildSingleCard(d);
+    if (card != null) {
+      await Share.shareXFiles(
+        [XFile(card.path, mimeType: 'image/png')],
+        text: text, subject: d.productName,
+      );
     } else {
-      final f = await _dlImg(d.imageUrls.first);
+      // فشل التصميم/التنزيل: نشارك الصورة الأصلية إن أمكن، وإلا النص فقط.
+      final f = d.imageUrls.isEmpty ? null : await _dlImg(d.imageUrls.first);
       if (f != null) {
-        await Share.shareXFiles(
-          [XFile(f.path, mimeType: 'image/jpeg')],
-          text: text, subject: d.productName,
-        );
+        await Share.shareXFiles([XFile(f.path, mimeType: 'image/jpeg')],
+            text: text, subject: d.productName);
       } else {
         await Share.share(text, subject: d.productName);
       }
@@ -425,7 +408,7 @@ class _ShareSheetState extends State<_ShareSheet> {
 
     if (storyFile != null) {
       await Share.shareXFiles(
-        [XFile(storyFile.path, mimeType: 'image/jpeg')],
+        [XFile(storyFile.path, mimeType: 'image/png')],
         text: text, subject: d.productName,
       );
     } else {
@@ -455,7 +438,7 @@ class _ShareSheetState extends State<_ShareSheet> {
       await Share.share(text, subject: d.productName);
     } else {
       final xfiles = frames
-          .map((f) => XFile(f.path, mimeType: 'image/jpeg'))
+          .map((f) => XFile(f.path, mimeType: 'image/png'))
           .toList();
       final reelInstructions = '''$text
 
@@ -561,19 +544,6 @@ class _ShareSheetState extends State<_ShareSheet> {
             _OptTile(opt: opt, onTap: () => _exec(opt.id)),
             const SizedBox(height: 8),
           ],
-          const Divider(color: Colors.white12, height: 20),
-          const Row(children: [
-            Text('شارك على:',
-                style: TextStyle(color: Colors.white38, fontSize: 11)),
-            Spacer(),
-            _PI(Icons.camera_alt,     Color(0xFFE91E8C), 'Instagram'),
-            SizedBox(width: 10),
-            _PI(Icons.chat_bubble,    Color(0xFF25D366), 'WhatsApp'),
-            SizedBox(width: 10),
-            _PI(Icons.facebook,       Color(0xFF1877F2), 'Facebook'),
-            SizedBox(width: 10),
-            _PI(Icons.share_outlined, Colors.white54,           'أخرى'),
-          ]),
         ],
       ]),
     );
@@ -585,6 +555,77 @@ class _ShareSheetState extends State<_ShareSheet> {
 // ════════════════════════════════════════════════════════════════════════════
 
 abstract class SougaMediaBuilder {
+
+  // ── بطاقة الصورة الرئيسية 1080×1350 (إطار ملوّن + سعر + متجر + CTA) ────
+  //  الصورة تُرسم كاملة بلا اقتطاع (contain) فوق خلفية مموّهة منها.
+  static Future<File?> buildSingleCard(ShareProductData d) async {
+    const W = 1080.0;
+    const H = 1350.0;
+    try {
+      File? prodFile;
+      if (d.imageUrls.isNotEmpty) prodFile = await _dlImg(d.imageUrls.first);
+      final prodImg = prodFile != null ? await _loadUiImage(prodFile, w: 1600) : null;
+
+      final rec = ui.PictureRecorder();
+      final c   = Canvas(rec, const Rect.fromLTWH(0, 0, W, H));
+
+      // الإطار الملوّن (قرمزي متدرج) + خط ذهبي رفيع
+      c.drawRect(const Rect.fromLTWH(0, 0, W, H),
+          Paint()..shader = ui.Gradient.linear(
+              Offset.zero, const Offset(W, H), [_kCrimson, _kCrimsonD]));
+      c.drawRRect(
+        RRect.fromRectAndRadius(const Rect.fromLTWH(16, 16, W - 32, H - 32), const Radius.circular(40)),
+        Paint()..color = _kGold..style = PaintingStyle.stroke..strokeWidth = 4,
+      );
+
+      // البطاقة البيضاء الداخلية
+      const card = Rect.fromLTWH(44, 44, W - 88, H - 88);
+      c.drawRRect(RRect.fromRectAndRadius(card, const Radius.circular(34)),
+          Paint()..color = Colors.white);
+
+      // اسم المتجر
+      if (d.storeName.isNotEmpty) {
+        _drawText(c, d.storeName, 80, 70, W - 160, 36, _kCrimson,
+            FontWeight.bold, TextAlign.center, 1);
+      }
+
+      // منطقة الصورة
+      const imgRect = Rect.fromLTWH(72, 130, W - 144, 760);
+      c.save();
+      c.clipRRect(RRect.fromRectAndRadius(imgRect, const Radius.circular(28)));
+      if (prodImg != null) {
+        c.drawRect(imgRect, Paint()..color = const Color(0xFFF2F2F5));
+        _drawContain(c, prodImg, imgRect);
+      } else {
+        c.drawRect(imgRect, Paint()..color = const Color(0xFFF2F2F5));
+      }
+      c.restore();
+
+      // شارة السعر (أسفل يمين الصورة)
+      _drawBadge(c, '${d.productPrice} ${d.currencySymbol}',
+          imgRect.right - 440, imgRect.bottom - 120, 420, 100, _kGold, _kDark);
+
+      // اسم المنتج
+      _drawText(c, d.productName, 80, 925, W - 160, 50, _kDark,
+          FontWeight.bold, TextAlign.center, 2);
+
+      // زر CTA
+      const cta = Rect.fromLTWH(84, 1090, W - 168, 120);
+      c.drawRRect(RRect.fromRectAndRadius(cta, const Radius.circular(30)),
+          Paint()..shader = ui.Gradient.linear(
+              cta.centerLeft, cta.centerRight, [_kCrimson, _kCrimsonD]));
+      _drawText(c, '🛒  اطلب الآن من سوجا', cta.left + 20, cta.top + (cta.height - 52) / 2,
+          cta.width - 40, 46, Colors.white, FontWeight.bold, TextAlign.center, 1);
+      _drawText(c, _kSiteHost, 80, 1228, W - 160, 24,
+          const Color(0xFF8A8A95), FontWeight.normal, TextAlign.center, 1);
+
+      return await _savePicture(rec, W.toInt(), H.toInt(), 'single');
+    } catch (e) {
+      debugPrint('[Souga Media] single card error: $e');
+      return null;
+    }
+  }
+
   // ── Story: بطاقة إعلانية 1080×1920 ────────────────────────────────────
   static Future<File?> buildStory(
     ShareProductData d, {
@@ -660,12 +701,12 @@ abstract class SougaMediaBuilder {
             ..strokeWidth = 1.5);
 
       // اسم المنتج
-      _drawText(c, d.productName, 80, 1320, W - 160, 48,
-          Colors.white, FontWeight.bold);
+      _drawText(c, d.productName, 80, 1300, W - 160, 48,
+          Colors.white, FontWeight.bold, TextAlign.start, 2);
 
       // السعر
       _drawBadge(c, '${d.productPrice} ${d.currencySymbol}',
-          80, 1420, 460, 90, _kGold, _kDark);
+          80, 1470, 460, 90, _kGold, _kDark);
 
       // زر CTA
       _drawCta(c, '🛒  اطلب الآن', 80, 1640, W - 160, 100);
@@ -715,23 +756,22 @@ abstract class SougaMediaBuilder {
 
         // صورة المنتج الأولى — كبيرة في الوسط
         if (imgs.isNotEmpty) {
-          const imgRect = Rect.fromLTWH(0, 260, W, W);
+          const imgRect = Rect.fromLTWH(0, 300, W, W);
           // overlay gradient فوق الصورة
           c.save();
           c.clipRect(imgRect);
           _drawContain(c, imgs[0], imgRect);
           // gradient أعلى وأسفل
-          _drawGrad(c, 0, 260, W, 300,
+          _drawGrad(c, 0, 300, W, 300,
               [_kDark, Colors.transparent], [0.0, 1.0]);
-          _drawGrad(c, 0, 260 + W - 300, W, 300,
+          _drawGrad(c, 0, 300 + W - 300, W, 300,
               [Colors.transparent, _kDark], [0.0, 1.0]);
           c.restore();
         }
 
         // نص Hook
-        _drawText(c, '✨', W / 2 - 40, 120, 80, 80, Colors.white);
-        _drawText(c, d.productName, 60, 220, W - 120, 62,
-            Colors.white, FontWeight.bold);
+        _drawText(c, d.productName, 60, 110, W - 120, 62,
+            Colors.white, FontWeight.bold, TextAlign.center, 2);
 
         // نص جذاب أسفل الصورة
         final hook = d.productDescription.isNotEmpty
@@ -739,11 +779,11 @@ abstract class SougaMediaBuilder {
                 ? '${d.productDescription.substring(0, 60)}...'
                 : d.productDescription)
             : 'جودة استثنائية بسعر لا يُقاوم';
-        _drawText(c, hook, 60, 1380, W - 120, 38,
-            Colors.white.withValues(alpha: 0.85));
+        _drawText(c, hook, 60, 1400, W - 120, 38,
+            Colors.white.withValues(alpha: 0.85), FontWeight.normal, TextAlign.center, 2);
 
         _drawBadge(c, '${d.productPrice} ${d.currencySymbol}',
-            60, 1480, 420, 88, _kGold, _kDark);
+            (W - 420) / 2, 1520, 420, 88, _kGold, _kDark);
 
         // شعار صغير
         _drawText(c, 'Souga سوجا', W - 260, H - 60, 220, 24,
@@ -860,7 +900,7 @@ abstract class SougaMediaBuilder {
             Colors.white.withValues(alpha: 0.04), FontWeight.bold);
         _drawText(c, 'سوجا المحلي', 80, H - 140, 400, 40,
             _kCrimson, FontWeight.bold);
-        _drawText(c, 'souga.store', 80, H - 72, 300, 28,
+        _drawText(c, _kSiteHost, 80, H - 72, 300, 28,
             Colors.white.withValues(alpha: 0.45));
 
         final f = await _savePicture(rec, W.toInt(), H.toInt(), 'reel_f3');
@@ -909,18 +949,22 @@ abstract class SougaMediaBuilder {
         Paint()..color = _kCrimson.withValues(alpha: opacity * 0.5));
   }
 
+  /// يرسم نصاً داخل صندوق عرضه [maxW] (يملأ العرض فيعمل التوسيط/المحاذاة
+  /// يميناً للعربية فعلاً) مع قطع بـ … بدل التداخل.
   static void _drawText(Canvas c, String text, double x, double y,
       double maxW, double size, Color color,
-      [FontWeight weight = FontWeight.normal]) {
-    TextPainter(
+      [FontWeight weight = FontWeight.normal,
+       TextAlign align = TextAlign.start, int maxLines = 3]) {
+    final tp = TextPainter(
       text:      TextSpan(text: text,
           style: TextStyle(color: color, fontSize: size, fontWeight: weight,
               height: 1.3)),
       textDirection: TextDirection.rtl,
-      maxLines:      3,
-    )
-      ..layout(maxWidth: maxW)
-      ..paint(c, Offset(x, y));
+      textAlign:     align,
+      maxLines:      maxLines,
+      ellipsis:      '…',
+    )..layout(minWidth: maxW, maxWidth: maxW);
+    tp.paint(c, Offset(x, y));
   }
 
   static void _drawBadge(Canvas c, String text,
@@ -932,7 +976,7 @@ abstract class SougaMediaBuilder {
       Paint()..color = bg,
     );
     _drawText(c, text, x + 20, y + (h - 48) / 2, w - 40, 44, fg,
-        FontWeight.bold);
+        FontWeight.bold, TextAlign.center, 1);
   }
 
   static void _drawCta(Canvas c, String text,
@@ -955,7 +999,7 @@ abstract class SougaMediaBuilder {
             [Colors.white, const Color(0xFFF5F5F5)]),
     );
     _drawText(c, text, x + 20, y + (h - 44) / 2, w - 40, 40,
-        _kCrimson, FontWeight.bold);
+        _kCrimson, FontWeight.bold, TextAlign.center, 1);
   }
 
   static Future<File?> _savePicture(
@@ -966,7 +1010,7 @@ abstract class SougaMediaBuilder {
       final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
       if (bytes == null) return null;
       final dir  = await getTemporaryDirectory();
-      final file = File('${dir.path}/${name}_${DateTime.now().millisecondsSinceEpoch}.jpg');
+      final file = File('${dir.path}/${name}_${DateTime.now().millisecondsSinceEpoch}.png');
       await file.writeAsBytes(bytes.buffer.asUint8List());
       return file;
     } catch (e) {
@@ -1024,19 +1068,4 @@ class _OptTile extends StatelessWidget {
       ]),
     ),
   );
-}
-
-class _PI extends StatelessWidget {
-  final IconData i; final Color c; final String l;
-  const _PI(this.i, this.c, this.l);
-  @override
-  Widget build(BuildContext context) => Column(children: [
-    Container(width: 34, height: 34,
-        decoration: BoxDecoration(
-            color: c.withValues(alpha: 0.14),
-            shape: BoxShape.circle),
-        child: Icon(i, color: c, size: 17)),
-    const SizedBox(height: 2),
-    Text(l, style: const TextStyle(color: Colors.white30, fontSize: 9)),
-  ]);
 }

@@ -115,6 +115,61 @@ class AiAssistantService {
   }
 
   // ─────────────────────────────────────────────────────────────────────────
+  //  توليد الوصفين (مختصر + تفصيلي) من فهم المنتج وصوره — /generate-product-copy
+  //  لا يعتمد على نص مكتوب مسبقاً: يرسل الاسم/الفئة/الخصائص/السعر/الصور.
+  // ─────────────────────────────────────────────────────────────────────────
+  static Future<ProductCopyResult> generateProductCopy({
+    required String productName,
+    String category = '',
+    String price = '',
+    String currencySymbol = '',
+    String condition = 'new',
+    List<String> attributes = const [],
+    List<String> imageUrls = const [],
+    String shortHint = '',
+    String longHint = '',
+  }) async {
+    try {
+      final res = await http.post(
+        Uri.parse('$_serverUrl/generate-product-copy'),
+        headers: await ApiClient.authHeaders(),
+        body: jsonEncode({
+          'productName': productName,
+          'category': category,
+          'price': price,
+          'currencySymbol': currencySymbol,
+          'condition': condition,
+          'attributes': attributes,
+          'imageUrls': imageUrls.take(3).toList(),
+          if (shortHint.isNotEmpty) 'shortHint': shortHint,
+          if (longHint.isNotEmpty) 'longHint': longHint,
+        }),
+      ).timeout(const Duration(seconds: 45));
+      if (res.statusCode == 401 || res.statusCode == 403 || res.statusCode == 429) {
+        return ProductCopyResult.error(ApiClient.friendlyAuthError(res.statusCode));
+      }
+      if (res.statusCode != 200) {
+        String msg = 'تعذّر توليد الوصف الآن، حاول بعد قليل.';
+        try {
+          final m = (jsonDecode(res.body) as Map<String, dynamic>)['message'];
+          if (m is String && m.isNotEmpty) msg = m;
+        } catch (_) {}
+        return ProductCopyResult.error(msg);
+      }
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      final s = (body['short'] ?? '').toString().trim();
+      final l = (body['long'] ?? '').toString().trim();
+      if (s.isEmpty || l.isEmpty) return ProductCopyResult.error('لم يصل وصف صالح. حاول مجدداً.');
+      return ProductCopyResult.success(s, l);
+    } catch (e) {
+      debugPrint('[AiAssistant] generate-product-copy error: $e');
+      final msg = e.toString();
+      if (msg.contains('Timeout')) return ProductCopyResult.error('انتهت المهلة. الخادم قد يكون نائماً، أعد المحاولة.');
+      return ProductCopyResult.error('تعذر التواصل مع الخادم. تحقق من الاتصال.');
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
   //  "اسأل سوجا"
   // ─────────────────────────────────────────────────────────────────────────
   static Future<AskProductResult> askProduct({
@@ -366,6 +421,16 @@ class AiAssistantService {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+class ProductCopyResult {
+  final String? shortText;
+  final String? longText;
+  final String? errorMessage;
+  bool get isSuccess => shortText != null && longText != null;
+  const ProductCopyResult._({this.shortText, this.longText, this.errorMessage});
+  factory ProductCopyResult.success(String s, String l) => ProductCopyResult._(shortText: s, longText: l);
+  factory ProductCopyResult.error(String m) => ProductCopyResult._(errorMessage: m);
+}
+
 class EnhanceDescriptionResult {
   final String? enhanced;
   final String? errorCode;

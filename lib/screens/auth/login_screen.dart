@@ -13,6 +13,7 @@ import 'package:souga/screens/auth/register_screen.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/startup_tasks.dart';
 import '../../utils/app_colors.dart';
+import '../shared/privacy_policy_link.dart';
 import '../../widgets/auth_shell.dart';
 import '../../screens/auth/forgot_password_screen.dart';
 
@@ -253,6 +254,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
     return AuthShell(
       bottomWave: true,
+      // ✅ شفافية: رابط سياسة الخصوصية فوق التذييل (لا يغيّر ارتفاع الشاشة المطابق للمرجع)
+      bottomNote: const PrivacyConsentNote(onArt: true),
       footer: AuthFooterLink(
         question: 'ليس لديك حساب؟',
         action: 'إنشاء حساب',

@@ -15,6 +15,9 @@ import '../../services/chat_service.dart';
 import '../../services/orders_api.dart';
 import '../../utils/app_colors.dart';
 import '../../utils/order_ui.dart';
+import '../../widgets/order_date_line.dart';
+import '../../widgets/order_list_tools.dart';
+import '../../widgets/order_filter_bar.dart';
 import '../shared/chat_screen.dart';
 import 'delivery_scan_screen.dart';
 
@@ -27,6 +30,9 @@ class SellerOrdersScreen extends StatefulWidget {
 }
 
 class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
+  OrderStatusFilter _status = OrderStatusFilter.all;
+  OrderProductFilter? _product;
+
   @override
   void initState() {
     super.initState();
@@ -47,12 +53,24 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
   Query _query(String uid) {
     Query q = FirebaseFirestore.instance.collection('orders').where('sellerId', isEqualTo: uid);
     final f = widget.filterStatus;
-    if (f == 'delivered') {
+    if (_product != null) {
+      // ✅ تصفية بمنتج على مستوى الاستعلام: sellerId + productIds(array-contains) + createdAt
+      // (فهرس مركّب جديد). حالة لوحة التحكم تُطبَّق محلياً في _baseMatch.
+      q = q.where('productIds', arrayContains: _product!.id);
+    } else if (f == 'delivered') {
       q = q.where('status', whereIn: ['delivered', 'completed']);
     } else if (f != null && f.isNotEmpty) {
       q = q.where('status', isEqualTo: f);
     }
     return q.orderBy('createdAt', descending: true);
+  }
+
+  /// حالة الرابط القادم من لوحة التحكم (filterStatus) عند وجود تصفية بمنتج.
+  bool _baseMatch(OrderModel o) {
+    final f = widget.filterStatus;
+    if (f == null || f.isEmpty) return true;
+    if (f == 'delivered') return o.status == 'delivered' || o.status == 'completed';
+    return o.status == f;
   }
 
   @override
@@ -65,40 +83,66 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
       appBar: AppBar(
         title: Text(f != null && f.isNotEmpty ? 'طلبات: ${_filterTitle(f)}' : 'الطلبات'),
       ),
-      body: StreamBuilder<QuerySnapshot>(
-        stream: _query(user.uid).snapshots(),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Center(child: Text('تعذّر تحميل الطلبات', style: TextStyle(color: colors.textSecondary)));
-          }
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-            return Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(Icons.receipt_long_outlined, size: 80, color: colors.border),
-              const SizedBox(height: 16),
-              Text(f != null ? 'لا توجد طلبات بهذه الحالة' : 'لا توجد طلبات بعد',
-                  style: TextStyle(fontSize: 16, color: colors.textSecondary)),
-            ]));
-          }
-          final orders = snapshot.data!.docs
-              .map((d) => OrderModel.fromMap(d.data() as Map<String, dynamic>, d.id))
-              .toList();
-          return ListView.builder(
-            padding: const EdgeInsets.all(12),
-            itemCount: orders.length,
-            itemBuilder: (_, i) => _SellerOrderCard(order: orders[i]),
-          );
-        },
-      ),
+      body: Column(children: [
+        OrderFilterBar(
+          isAdmin: false,
+          status: _status,
+          onStatus: (v) => setState(() => _status = v),
+          product: _product,
+          onProduct: (v) => setState(() => _product = v),
+        ),
+        Expanded(
+          child: StreamBuilder<QuerySnapshot>(
+            stream: _query(user.uid).snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return Center(child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                      _product != null
+                          ? 'تعذّر تحميل الطلبات المصفّاة. تأكد من نشر فهرس productIds (راجع التقرير).'
+                          : 'تعذّر تحميل الطلبات',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: colors.textSecondary)),
+                ));
+              }
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final all = (snapshot.data?.docs ?? [])
+                  .map((d) => OrderModel.fromMap(d.data() as Map<String, dynamic>, d.id))
+                  .toList();
+              final orders = all
+                  .where((o) => (_product == null || _baseMatch(o)) && _status.matches(o))
+                  .toList();
+              if (orders.isEmpty) {
+                return Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(Icons.receipt_long_outlined, size: 80, color: colors.border),
+                  const SizedBox(height: 16),
+                  Text(
+                      all.isEmpty && _product == null && _status == OrderStatusFilter.all
+                          ? (f != null ? 'لا توجد طلبات بهذه الحالة' : 'لا توجد طلبات بعد')
+                          : 'لا توجد طلبات مطابقة للتصفية',
+                      style: TextStyle(fontSize: 16, color: colors.textSecondary)),
+                ]));
+              }
+              return ListView.builder(
+                padding: const EdgeInsets.all(12),
+                itemCount: orders.length,
+                itemBuilder: (_, i) => _SellerOrderCard(order: orders[i], highlightProductId: _product?.id),
+              );
+            },
+          ),
+        ),
+      ]),
     );
   }
 }
 
 class _SellerOrderCard extends StatefulWidget {
   final OrderModel order;
-  const _SellerOrderCard({required this.order});
+  final String? highlightProductId;
+  const _SellerOrderCard({required this.order, this.highlightProductId});
   @override
   State<_SellerOrderCard> createState() => _SellerOrderCardState();
 }
@@ -441,34 +485,26 @@ class _SellerOrderCardState extends State<_SellerOrderCard> {
                   style: TextStyle(color: sc, fontSize: 12, fontWeight: FontWeight.bold)),
             ),
           ]),
+          const SizedBox(height: 6),
+          OrderDateLine(order: o),
           const SizedBox(height: 8),
           Row(children: [
             Icon(Icons.person_outlined, size: 14, color: colors.textSecondary),
             const SizedBox(width: 4),
             Flexible(child: Text(o.customerName,
                 style: TextStyle(color: colors.textSecondary, fontSize: 13))),
-            const SizedBox(width: 12),
-            Icon(Icons.phone_outlined, size: 14, color: colors.textSecondary),
-            const SizedBox(width: 4),
-            Text(o.customerPhone, style: TextStyle(color: colors.textSecondary, fontSize: 13)),
+            if (o.customerPhone.isNotEmpty) ...[
+              const SizedBox(width: 12),
+              Icon(Icons.phone_outlined, size: 14, color: colors.textSecondary),
+              const SizedBox(width: 4),
+              Text(o.customerPhone, style: TextStyle(color: colors.textSecondary, fontSize: 13)),
+            ],
           ]),
           const SizedBox(height: 6),
-          // ✅ Variant-aware: خيارات التركيبة المشتراة (Snapshot ثابت وقت الطلب)
-          ...o.products.map((p) => Padding(
-            padding: const EdgeInsets.only(bottom: 2),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('• ${p.name} × ${p.quantity}',
-                  style: TextStyle(fontSize: 13, color: colors.textSecondary)),
-              if (p.variantOptions != null && p.variantOptions!.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: Text(
-                    p.variantOptions!.entries.map((e) => '${e.key}: ${e.value}').join(' • '),
-                    style: TextStyle(fontSize: 11, color: colors.primary, fontWeight: FontWeight.w600),
-                  ),
-                ),
-            ]),
-          )),
+          // ✅ صورة الخيار المشترى + خياراته (Snapshot ثابت وقت الطلب)
+          OrderProductsPreview(
+              order: o, maxRows: 50, emphasizeVariants: true,
+              highlightProductId: widget.highlightProductId),
           const SizedBox(height: 8),
           if (o.shippingAddress.address.isNotEmpty) ...[
             Row(children: [

@@ -6,6 +6,7 @@
 //  3. موقع المتجر على الخريطة بزر فتح مباشر (مجاني عبر Google Maps URL)
 //  4. علامات مائية (hints) في كل الحقول
 
+import '../shared/privacy_policy_link.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -615,6 +616,8 @@ class SellerProfileScreen extends StatelessWidget {
 
   // ── سياسة الخصوصية / شروط الاستخدام ─────────────────────────────────
   void _showPolicyDialog(BuildContext context, String type) {
+    // ✅ سياسة الخصوصية صارت صفحة كاملة مشتركة (بدل الحوار القديم).
+    if (type == 'privacy') { PrivacyPolicy.open(context); return; }
     final isPrivacy = type == 'privacy';
     showDialog(
       context: context,

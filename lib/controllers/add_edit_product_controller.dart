@@ -35,6 +35,7 @@ import '../repositories/category_repository.dart';
 import '../repositories/product_repository.dart';
 import '../repositories/variant_repository.dart';
 import '../services/ai_assistant_service.dart';
+import '../services/ai_product_fill_service.dart';
 import '../services/push_notification_service.dart';
 import '../services/seo_rebuild_service.dart';
 import '../utils/arabic_plural.dart';
@@ -907,6 +908,13 @@ class AddEditProductController extends ChangeNotifier {
       list.add(AttributeOptionValue(id: 'custom_${stamp}_$i', label: l));
       n++;
     }
+    // ✅ الخاصية الثابتة تحمل قيمة واحدة للمنتج: إن لم يُختر لها قيمة بعد نختار
+    // أول قيمة أضافها البائع. سابقاً كانت تُحفظ في «المكتبة» فقط فلا تُخزَّن في
+    // product.attributes ولا تظهر في قسم المواصفات عند المشتري.
+    if (n > 0 && (attributeValues[attrKey] ?? '').trim().isEmpty) {
+      final first = labels.map((e) => e.trim()).firstWhere((e) => e.isNotEmpty, orElse: () => '');
+      if (first.isNotEmpty) attributeValues[attrKey] = first;
+    }
     notifyListeners();
     return n;
   }
@@ -955,6 +963,172 @@ class AddEditProductController extends ChangeNotifier {
       if (values.isNotEmpty) addVariantValues(key, values, unit: unit);
     }
     return (key: key, error: null);
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  ✅ التعبئة بالذكاء الاصطناعي (AI Fill)
+  //  تُطبَّق «مسودة» من السيرفر على حقول النموذج عبر نفس دوال الكونترولر
+  //  اليدوية (لا مسار موازٍ): الفئة، الاسم والوصفان، السعر/الكمية/العملة،
+  //  الخصائص (ثابتة/خيارات/ألوان/قياس) والصور (رئيسية/جانبية/خيارات).
+  //  لا يُنشر شيء تلقائياً — يراجع البائع كل خطوة ويعدّل قبل النشر.
+  // ═══════════════════════════════════════════════════════════════════
+
+  /// الفئات الورقية للإرسال للذكاء الاصطناعي: [{id, path}] (حتى 400).
+  List<Map<String, String>> aiCategoryOptions() {
+    final out = <Map<String, String>>[];
+    void walk(CategoryNode n, List<String> trail) {
+      final path = [...trail, n.category.name];
+      if (n.isLeaf) {
+        out.add({'id': n.category.id, 'path': path.join(' › ')});
+      } else {
+        for (final c in n.children) {
+          walk(c, path);
+        }
+      }
+    }
+    for (final r in categoryTree) {
+      walk(r, const []);
+    }
+    return out.length > 400 ? out.sublist(0, 400) : out;
+  }
+
+  AttributeDefinitionModel? _attrByDisplayName(String name) {
+    final n = name.trim();
+    if (n.isEmpty) return null;
+    for (final a in [..._categoryAttributes, ...customAttributeDefs]) {
+      if (a.name.trim() == n) return a;
+    }
+    if (n == 'لون' || n == 'الألوان') return attributeByKey('color');
+    if (n == 'مقاس' || n == 'المقاسات') return attributeByKey('size');
+    return null;
+  }
+
+  String? _valueIdByLabel(AttributeDefinitionModel attr, String label) {
+    final l = label.trim().toLowerCase();
+    for (final v in optionValuesFor(attr)) {
+      if (v.label.trim().toLowerCase() == l) return v.id;
+    }
+    return null;
+  }
+
+  ReadyColor _aiColor(AiFillValue v) {
+    var hex = (v.hex ?? '').toUpperCase();
+    if (!RegExp(r'^#[0-9A-F]{6}$').hasMatch(hex)) {
+      final known = kReadyColors.where((c) => c.name == v.label.trim());
+      hex = known.isNotEmpty ? known.first.hex : '#808080';
+    }
+    return ReadyColor(v.label.trim(), hex);
+  }
+
+  /// يطبّق المسودة. [urls] = روابط الصور المرفوعة بنفس ترتيب/فهارس الإرسال للسيرفر.
+  /// يعيد ملاحظات عربية قصيرة للبائع (ما لم يُطبَّق أو يحتاج مراجعة).
+  Future<List<String>> applyAiDraft(AiProductDraft d, List<String> urls) async {
+    final notes = <String>[];
+
+    // 1) الفئة (تُصفّر الخصائص السابقة عند تغييرها — نفعل ذلك أولاً).
+    if (d.categoryId != null) {
+      final node = CategoryRepository.findById(categoryTree, d.categoryId!);
+      if (node != null && node.isLeaf) {
+        if (selectedCategory?.category.id != node.category.id) await selectCategory(node);
+      } else {
+        notes.add('لم أتأكد من الفئة، اخترها يدوياً.');
+      }
+    } else {
+      notes.add('اختر الفئة المناسبة يدوياً.');
+    }
+
+    // 2) الاسم والوصفان والحالة
+    if (d.name.trim().isNotEmpty) nameCtrl.text = d.name.trim();
+    if (d.shortDescription.trim().isNotEmpty) shortDescCtrl.text = d.shortDescription.trim();
+    if (d.longDescription.trim().isNotEmpty) descCtrl.text = d.longDescription.trim();
+    if (d.condition == 'new' || d.condition == 'used') condition = d.condition!;
+
+    // 3) العملة والسعر والكمية (من شرح البائع فقط — لا تخمين)
+    if (d.currency != null) {
+      final m = kSougaCurrencies.where((c) => c.code == d.currency);
+      if (m.isNotEmpty) selectedCurrency = m.first;
+    }
+    String num2(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+    if (d.price != null) {
+      priceCtrl.text = num2(d.price!);
+      if (d.originalPrice != null) originalPriceCtrl.text = num2(d.originalPrice!);
+    } else {
+      notes.add('لم يُذكر السعر — أدخله.');
+    }
+    if (d.quantity != null) {
+      stockCtrl.text = d.quantity.toString();
+    } else {
+      notes.add('لم تُذكر الكمية — أدخلها.');
+    }
+
+    // 4) الخصائص
+    final handled = <String>{}; // أسماء الخصائص التي صارت خيارات/ألواناً (لربط صور الخيارات)
+    for (final a in d.attributes) {
+      final labels = [for (final v in a.values) if (v.label.trim().isNotEmpty) v.label.trim()];
+      if (labels.isEmpty) continue;
+      var attr = _attrByDisplayName(a.name);
+      var kind = a.kind;
+      if (attr != null) {
+        // التعريف الموجود هو المرجع: خاصية الفئة الوصفية = ثابتة، وخاصية المتغيرات = خيارات.
+        kind = !attr.isVariant
+            ? 'spec'
+            : ((attr.type == AttributeType.colorSwatch || attr.key == 'color') ? 'color' : (kind == 'measure' ? 'measure' : 'options'));
+      } else {
+        final err = addCustomAttribute(a.name, kind: kind);
+        if (err != null) {
+          notes.add('تعذّرت إضافة الخاصية «${a.name}».');
+          continue;
+        }
+        attr = customAttributeDefs.last;
+      }
+      final key = attr.key;
+      switch (kind) {
+        case 'spec':
+          if (attr.isVariant) {
+            addVariantValues(key, labels);
+          } else {
+            attributeValues[key] = labels.first;
+            // خاصية بائع جديدة: القيمة تظهر كشريحة قابلة للتعديل.
+            final lib = customOptionValues.putIfAbsent(key, () => []);
+            if (!lib.any((v) => v.label == labels.first) && isCustomAttribute(key)) {
+              lib.add(AttributeOptionValue(id: 'custom_ai_${DateTime.now().microsecondsSinceEpoch}', label: labels.first));
+            }
+          }
+          break;
+        case 'color':
+          addColors(key, [for (final v in a.values) if (v.label.trim().isNotEmpty) _aiColor(v)]);
+          handled.add(a.name.trim());
+          break;
+        default: // options | measure
+          addVariantValues(key, labels);
+          handled.add(a.name.trim());
+      }
+    }
+
+    // 5) الصور: الرئيسية أولاً ثم الجانبية ثم صور الخيارات
+    String? urlAt(int i) => (i >= 0 && i < urls.length) ? urls[i] : null;
+    for (final im in d.images.where((x) => x.role == 'main')) {
+      final u = urlAt(im.index);
+      if (u != null) setHeroUrl(u);
+    }
+    for (final im in d.images.where((x) => x.role != 'main')) {
+      final u = urlAt(im.index);
+      if (u == null) continue;
+      var placed = false;
+      if (im.role == 'option' && im.attribute != null && im.value != null && handled.contains(im.attribute!.trim())) {
+        final attr = _attrByDisplayName(im.attribute!);
+        final vid = attr == null ? null : _valueIdByLabel(attr, im.value!);
+        if (attr != null && vid != null) {
+          setValueImage(attr.key, vid, u);
+          placed = true;
+        }
+      }
+      if (!placed) addItemImage(u);
+    }
+    if (hasVariants) notes.add('راجع سعر وكمية كل خيار في خطوة «الخصائص».');
+
+    notifyListeners();
+    return notes;
   }
 
   // ═══════════════════════════════════════════════════════════════════

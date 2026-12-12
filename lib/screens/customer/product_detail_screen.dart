@@ -1725,16 +1725,18 @@ class _TextOptionChip extends StatelessWidget {
           decoration: BoxDecoration(
             color: isSelected ? colors.primary.withValues(alpha: 0.1) : colors.surface,
             borderRadius: BorderRadius.circular(10),
+            // عرض الحد ثابت (1.6) حتى لا يتغيّر عرض الشريحة عند الاختيار فتقفز
+            // الشرائح بين الأسطر (ظهر في الفيديو: «5 سنة» تنزل للسطر التالي).
             border: Border.all(
               color: isSelected ? colors.primary : colors.border,
-              width: isSelected ? 1.6 : 1,
+              width: 1.6,
             ),
           ),
           child: Text(
             unavailable ? '${value.label} ✕' : value.label,
             style: TextStyle(
               fontSize: 13,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+              fontWeight: FontWeight.w600, // ثابت: تغيّر الوزن كان يوسّع الشريحة
               color: unavailable
                   ? colors.textHint
                   : (isSelected ? colors.primary : colors.textPrimary),

@@ -31,6 +31,7 @@ import '../../services/product_draft_store.dart';
 import '../../utils/app_colors.dart';
 import '../../widgets/attribute_manager_sheet.dart';
 import '../../widgets/product_form_widgets.dart';
+import 'ai_product_fill_sheet.dart';
 
 const List<String> _kVisualStepLabels = ['المعلومات الأساسية', 'الخصائص', 'الصور', 'النشر'];
 
@@ -639,6 +640,20 @@ class _BasicInfoStepState extends State<_BasicInfoStep> {
     final colors = context.colors;
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      // ✅ تعبئة تلقائية بالذكاء الاصطناعي (إضافة منتج جديد فقط؛ الإدخال اليدوي يبقى كما هو)
+      if (!controller.isEditing) ...[
+        _AiFillBanner(onTap: () async {
+          final notes = await showAiProductFillSheet(context, controller);
+          if (notes == null || !context.mounted) return;
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(
+              duration: const Duration(seconds: 8),
+              content: Text('✅ تمت التعبئة — راجع الحقول قبل النشر.${notes.isEmpty ? '' : '\n• ${notes.join('\n• ')}'}'),
+            ));
+        }),
+        const SizedBox(height: 12),
+      ],
       // ── المعلومات الأساسية (تتضمّن الصورة الرئيسية في الأعلى، مطابقةً
       // للتصميم المعتمد — لا قسم منفصل للصورة) ────────────────────────
       _SectionCard(
@@ -962,6 +977,42 @@ class _CategorySubDropdown extends StatelessWidget {
 // ═══════════════════════════════════════════════════════════════════════════
 //  خطوة مرئية 1 — الخصائص (مواصفات + متغيرات مدمجة في عرض واحد)
 // ═══════════════════════════════════════════════════════════════════════════
+class _AiFillBanner extends StatelessWidget {
+  final VoidCallback onTap;
+  const _AiFillBanner({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: colors.accent.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: colors.accent, width: 1.2),
+        ),
+        child: Row(children: [
+          Icon(Icons.auto_awesome, color: colors.accent),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('عبّئ المنتج تلقائياً بالذكاء الاصطناعي',
+                  style: TextStyle(fontWeight: FontWeight.bold, color: colors.textPrimary)),
+              const SizedBox(height: 2),
+              Text('ارفع الصور واكتب شرحاً قصيراً وسنعبّئ الفئة والاسم والوصف والخصائص والصور. تراجع قبل النشر.',
+                  style: TextStyle(fontSize: 12, color: colors.textSecondary, height: 1.4)),
+            ]),
+          ),
+          Icon(Icons.chevron_left, color: colors.accent),
+        ]),
+      ),
+    );
+  }
+}
+
 class _AttributesStep extends StatefulWidget {
   final AddEditProductController controller;
   const _AttributesStep({required this.controller});
@@ -1005,13 +1056,13 @@ class _AttributesStepState extends State<_AttributesStep> {
 
   void _showAddCustomAttributeDialog(BuildContext context) {
     _customLabelCtrl.clear();
-    var kind = 'options';
+    var kind = 'spec'; // الافتراضي: ثابتة (الأكثر شيوعاً)
     String? error;
     const kinds = <String, (String, String)>{
+      'spec': ('مواصفة ثابتة', 'مثل: بلد الصنع، الخامة — لا تؤثر على السعر أو الكمية، وتظهر للمشتري في «المواصفات»'),
       'options': ('خيارات للمشتري', 'مثل: الرام، التخزين، الموديل، المقاس — لكل خيار سعر وكمية'),
       'measure': ('قياس بوحدة', 'مثل: الحجم 5، 7، 12 لتر أو الوزن أو الطول — اختر الوحدة مرة واحدة وأضف عدة قيم'),
       'color': ('ألوان', 'عينات ألوان بدوائر ملوّنة — لكل لون سعر وكمية'),
-      'spec': ('مواصفة ثابتة', 'مثل: بلد الصنع، الخامة — لا تؤثر على السعر أو الكمية'),
     };
     showDialog(
       context: context,

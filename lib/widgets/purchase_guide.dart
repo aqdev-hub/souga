@@ -188,12 +188,18 @@ class _GuidePainter extends CustomPainter {
         target = Rect.fromLTWH(rtl ? 0 : size.width - w, top, w, childH);
         break;
       case GuideRing.optionsCircle:
+        // ✅ نُدخل الإطار 10px أفقياً: الإطار العريض كان يلامس حافة الشاشة فتُقصّ
+        // الموجات والشارة عند الحافة (ظهر ذلك في فيديو المستخدم).
+        target = Rect.fromLTWH(10, top, math.max(0.0, size.width - 20), childH);
+        break;
       case GuideRing.fit:
         target = Rect.fromLTWH(0, top, size.width, childH);
         break;
     }
     final base = target.inflate(3);
-    final spread = math.min(16.0, math.max(6.0, target.shortestSide * 0.35)); // موجات أصغر للعناصر الصغيرة
+    final spread = ring == GuideRing.optionsCircle
+        ? 6.0
+        : math.min(16.0, math.max(6.0, target.shortestSide * 0.35)); // موجات أصغر للعناصر الصغيرة
 
     // ── 2) موجتان تتمددان وتتلاشيان (نفس إيقاع OtpHero: دورة واحدة، إزاحة 0.5) ──
     if (!reduce) {
@@ -215,14 +221,23 @@ class _GuidePainter extends CustomPainter {
       ..color = color.withValues(alpha: 0.95));
 
     // ── 3) الشارة العائمة (دائرة بحدّ ذهبي + أيقونة) عند ركن الهدف في جهة البداية ──
-    final bd = math.min(40.0, math.max(28.0, target.shortestSide * 0.8)); // قطر الشارة
-    final float = reduce ? 0.0 : math.sin(v * math.pi * 2) * 3;
-    final bx = rtl ? base.right - 6 : base.left + 6; // ركن البداية العلوي
-    final badgeC = Offset(bx, base.top + float);
+    // مع الشريط العلوي: الشارة تطفو داخل الشريط فوق الإطار (لا تغطي عنوان
+    // «المقاس/اللون» ولا تُقصّ عند حافة الشاشة). بدون شريط: عند ركن العنصر كما كانت.
+    final inBand = top > 0;
+    final bd = inBand ? 34.0 : math.min(40.0, math.max(28.0, target.shortestSide * 0.8)); // قطر الشارة
+    final float = reduce ? 0.0 : math.sin(v * math.pi * 2) * 2.5;
+    final Offset badgeC;
+    if (inBand) {
+      final bx = rtl ? size.width - bd / 2 - 12 : bd / 2 + 12;
+      badgeC = Offset(bx, top - bd / 2 - 7 + float);
+    } else {
+      final bx = rtl ? base.right - 6 : base.left + 6; // ركن البداية العلوي
+      badgeC = Offset(bx, base.top + float);
+    }
     if (!reduce) {
       for (final shift in const [0.0, 0.5]) {
         final k = (v + shift) % 1.0;
-        canvas.drawCircle(badgeC, bd / 2 * (1 + k * 0.7), Paint()
+        canvas.drawCircle(badgeC, bd / 2 * (1 + k * (inBand ? 0.4 : 0.7)), Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2
           ..color = color.withValues(alpha: (1 - k) * 0.45));
@@ -248,11 +263,13 @@ class _GuidePainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..color = color;
     Offset start, end, ctrl;
-    if (top > 0) {
-      start = Offset(rtl ? 36 : size.width - 36, 34);
-      // يصل إلى حافة الشارة العلوية (لا يخترقها)
-      end = Offset(badgeC.dx, badgeC.dy - bd / 2 - 3);
-      ctrl = Offset((start.dx + end.dx) / 2, 6.0);
+    if (inBand) {
+      // سهم أفقي منحنٍ قليلاً تحت سطر النص (النص في أعلى الشريط y≈0–20) إلى
+      // جانب الشارة — لا يمرّ فوق النص ولا يخترق الشارة.
+      final dir = rtl ? 1.0 : -1.0; // اتجاه الحركة نحو الشارة
+      start = Offset(size.width / 2 - dir * 70, top - 22);
+      end = Offset(badgeC.dx - dir * (bd / 2 + 4), badgeC.dy);
+      ctrl = Offset((start.dx + end.dx) / 2, top - 4);
     } else {
       end = Offset(badgeC.dx, badgeC.dy - bd / 2 - 3);
       start = Offset(end.dx + (rtl ? -46 : 46), end.dy - 40);

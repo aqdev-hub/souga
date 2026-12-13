@@ -30,59 +30,44 @@ class SellerOrdersScreen extends StatefulWidget {
 }
 
 class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
-  OrderStatusFilter _status = OrderStatusFilter.all;
+  late OrderStatusFilter _status;
   OrderProductFilter? _product;
 
   @override
   void initState() {
     super.initState();
+    // ✅ الأزرار القادمة من لوحة التحكم تفتح التبويب المناسب (لا «الكل»):
+    // filterStatus نصي قديم يُحوَّل إلى تبويب التصفية المقابل في OrderFilterBar.
+    switch (widget.filterStatus) {
+      case 'pending': _status = OrderStatusFilter.fresh; break;
+      case 'confirmed':
+      case 'shipped': _status = OrderStatusFilter.preparing; break;
+      case 'delivered':
+      case 'completed': _status = OrderStatusFilter.completed; break;
+      case 'cancelled': _status = OrderStatusFilter.cancelled; break;
+      default: _status = OrderStatusFilter.all;
+    }
     OrdersApi.sweep(); // تنفيذ المهل المنتهية (قبول/شحن/حماية)
   }
 
-  String _filterTitle(String s) {
-    switch (s) {
-      case 'pending': return 'جديدة';
-      case 'confirmed': return 'قيد التجهيز';
-      case 'shipped': return 'في الطريق';
-      case 'delivered': return 'مسلّمة ومكتملة';
-      case 'cancelled': return 'ملغاة';
-      default: return s;
-    }
-  }
-
+  /// الاستعلام لا يقيّد الحالة أبداً: التصفية بالحالة محلية عبر تبويبات الشريط
+  /// حتى يستطيع البائع التنقل بين التبويبات بعد الوصول من اللوحة.
   Query _query(String uid) {
     Query q = FirebaseFirestore.instance.collection('orders').where('sellerId', isEqualTo: uid);
-    final f = widget.filterStatus;
     if (_product != null) {
-      // ✅ تصفية بمنتج على مستوى الاستعلام: sellerId + productIds(array-contains) + createdAt
-      // (فهرس مركّب جديد). حالة لوحة التحكم تُطبَّق محلياً في _baseMatch.
+      // تصفية بمنتج على مستوى الاستعلام: sellerId + productIds(array-contains) + createdAt
       q = q.where('productIds', arrayContains: _product!.id);
-    } else if (f == 'delivered') {
-      q = q.where('status', whereIn: ['delivered', 'completed']);
-    } else if (f != null && f.isNotEmpty) {
-      q = q.where('status', isEqualTo: f);
     }
     return q.orderBy('createdAt', descending: true);
-  }
-
-  /// حالة الرابط القادم من لوحة التحكم (filterStatus) عند وجود تصفية بمنتج.
-  bool _baseMatch(OrderModel o) {
-    final f = widget.filterStatus;
-    if (f == null || f.isEmpty) return true;
-    if (f == 'delivered') return o.status == 'delivered' || o.status == 'completed';
-    return o.status == f;
   }
 
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().currentUser!;
     final colors = context.colors;
-    final f = widget.filterStatus;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(f != null && f.isNotEmpty ? 'طلبات: ${_filterTitle(f)}' : 'الطلبات'),
-      ),
+      appBar: AppBar(title: const Text('الطلبات')),
       body: Column(children: [
         OrderFilterBar(
           isAdmin: false,
@@ -113,7 +98,7 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
                   .map((d) => OrderModel.fromMap(d.data() as Map<String, dynamic>, d.id))
                   .toList();
               final orders = all
-                  .where((o) => (_product == null || _baseMatch(o)) && _status.matches(o))
+                  .where((o) => _status.matches(o))
                   .toList();
               if (orders.isEmpty) {
                 return Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -121,7 +106,7 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
                   const SizedBox(height: 16),
                   Text(
                       all.isEmpty && _product == null && _status == OrderStatusFilter.all
-                          ? (f != null ? 'لا توجد طلبات بهذه الحالة' : 'لا توجد طلبات بعد')
+                          ? 'لا توجد طلبات بعد'
                           : 'لا توجد طلبات مطابقة للتصفية',
                       style: TextStyle(fontSize: 16, color: colors.textSecondary)),
                 ]));

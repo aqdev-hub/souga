@@ -150,25 +150,67 @@ class OrderFilterBar extends StatelessWidget {
           ),
         ]),
       ),
-      SizedBox(
-        height: 52,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          children: [
-            for (final f in filters)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: 8),
-                child: ChoiceChip(
-                  label: Text(f.label),
-                  selected: status == f,
-                  onSelected: (_) => onStatus(f),
-                ),
-              ),
-          ],
-        ),
-      ),
+      _StatusChipsRow(filters: filters, status: status, onStatus: onStatus),
     ]);
+  }
+}
+
+/// صف التبويبات: يمرّر تلقائياً إلى التبويب المحدد (حين تفتح الشاشة من زر في لوحة
+/// التحكم على تبويب بعيد مثل «المكتملة» يجب أن يكون ظاهراً لا مخفياً خارج الشاشة).
+class _StatusChipsRow extends StatefulWidget {
+  final List<OrderStatusFilter> filters;
+  final OrderStatusFilter status;
+  final ValueChanged<OrderStatusFilter> onStatus;
+  const _StatusChipsRow({required this.filters, required this.status, required this.onStatus});
+  @override
+  State<_StatusChipsRow> createState() => _StatusChipsRowState();
+}
+
+class _StatusChipsRowState extends State<_StatusChipsRow> {
+  final GlobalKey _selectedKey = GlobalKey();
+
+  void _reveal() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _selectedKey.currentContext;
+      if (ctx != null && mounted) {
+        Scrollable.ensureVisible(ctx, alignment: 0.5, duration: const Duration(milliseconds: 250));
+      }
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _reveal();
+  }
+
+  @override
+  void didUpdateWidget(covariant _StatusChipsRow old) {
+    super.didUpdateWidget(old);
+    if (old.status != widget.status) _reveal();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 52,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        children: [
+          for (final f in widget.filters)
+            Padding(
+              key: widget.status == f ? _selectedKey : null,
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: ChoiceChip(
+                label: Text(f.label),
+                selected: widget.status == f,
+                onSelected: (_) => widget.onStatus(f),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
 

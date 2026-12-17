@@ -33,6 +33,15 @@ class AiFillValue {
   const AiFillValue(this.label, [this.hex]);
 }
 
+/// سعر/كمية تركيبة محددة (عند اختلافها بين الخيارات)
+class AiVariantPrice {
+  final Map<String, String> combo; // اسم الخاصية → قيمة الخيار
+  final double price;
+  final double? originalPrice;
+  final int? quantity;
+  const AiVariantPrice({required this.combo, required this.price, this.originalPrice, this.quantity});
+}
+
 class AiFillAttribute {
   final String name;
   final String kind; // spec | options | measure | color
@@ -45,6 +54,10 @@ class AiProductDraft {
   final String shortDescription;
   final String longDescription;
   final String? categoryId;
+  final String? rootCategoryId;   // عند اقتراح فئة فرعية جديدة
+  final String? newSubcategory;
+  final String? pricingMode;      // unified | perOption | null
+  final List<AiVariantPrice> variantPrices;
   final String? condition;
   final double? price;
   final double? originalPrice;
@@ -58,6 +71,10 @@ class AiProductDraft {
     required this.shortDescription,
     required this.longDescription,
     this.categoryId,
+    this.rootCategoryId,
+    this.newSubcategory,
+    this.pricingMode,
+    this.variantPrices = const [],
     this.condition,
     this.price,
     this.originalPrice,
@@ -74,6 +91,22 @@ class AiProductDraft {
       shortDescription: (m['shortDescription'] ?? '').toString(),
       longDescription: (m['longDescription'] ?? '').toString(),
       categoryId: m['categoryId']?.toString(),
+      rootCategoryId: m['rootCategoryId']?.toString(),
+      newSubcategory: m['newSubcategory']?.toString(),
+      pricingMode: m['pricingMode']?.toString(),
+      variantPrices: [
+        for (final v in (m['variantPrices'] as List? ?? const []))
+          if (v is Map && v['price'] is num)
+            AiVariantPrice(
+              combo: {
+                for (final c in (v['combo'] as List? ?? const []))
+                  if (c is Map) (c['attribute'] ?? '').toString(): (c['value'] ?? '').toString(),
+              },
+              price: (v['price'] as num).toDouble(),
+              originalPrice: v['originalPrice'] is num ? (v['originalPrice'] as num).toDouble() : null,
+              quantity: (v['quantity'] as num?)?.toInt(),
+            ),
+      ],
       condition: m['condition']?.toString(),
       price: d(m['price']),
       originalPrice: d(m['originalPrice']),
@@ -115,6 +148,7 @@ class AiProductFillService {
     required List<String> imageUrls,
     required String hint,
     required List<Map<String, String>> categories,
+    List<Map<String, String>> roots = const [],
     required List<String> currencies,
   }) async {
     if (imageUrls.isEmpty) return AiFillResult.failure('أضف صورة واحدة على الأقل.');
@@ -126,6 +160,7 @@ class AiProductFillService {
           'imageUrls': imageUrls,
           'hint': hint,
           'categories': categories,
+          'roots': roots,
           'currencies': currencies,
         }),
       ).timeout(const Duration(seconds: 100)); // cold start للسيرفر + تحليل الصور

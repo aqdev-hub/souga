@@ -2191,7 +2191,9 @@ class _DescriptionsCard extends StatelessWidget {
             TextField(
               controller: controller.shortDescCtrl,
               enabled: !busy,
-              maxLength: 110,
+              maxLength: 180,
+              maxLines: 3,
+              minLines: 1,
               decoration: const InputDecoration(hintText: 'اكتب وصفاً مختصراً للمنتج', isDense: true, counterText: ''),
             ),
             const SizedBox(height: 16),
@@ -2200,7 +2202,8 @@ class _DescriptionsCard extends StatelessWidget {
             TextField(
               controller: controller.descCtrl,
               enabled: !busy,
-              maxLines: 5,
+              maxLines: 12,
+              minLines: 5,
               decoration: const InputDecoration(
                 hintText: 'اكتب وصفاً تفصيلياً عن المنتج',
                 alignLabelWithHint: true, isDense: true,

@@ -992,6 +992,11 @@ class AddEditProductController extends ChangeNotifier {
     return out.length > 400 ? out.sublist(0, 400) : out;
   }
 
+  /// الفئات الرئيسية [{id, name}] لاقتراح فئة فرعية جديدة تحتها.
+  List<Map<String, String>> aiRootOptions() => [
+        for (final r in categoryTree) {'id': r.category.id, 'name': r.category.name},
+      ];
+
   AttributeDefinitionModel? _attrByDisplayName(String name) {
     final n = name.trim();
     if (n.isEmpty) return null;
@@ -1026,16 +1031,25 @@ class AddEditProductController extends ChangeNotifier {
     final notes = <String>[];
 
     // 1) الفئة (تُصفّر الخصائص السابقة عند تغييرها — نفعل ذلك أولاً).
+    //    فئة ورقية مناسبة → تُختار؛ وإلا فئة رئيسية + فئة فرعية جديدة بنفس مسار «إضافة فئة فرعية أخرى».
+    var categorySet = false;
     if (d.categoryId != null) {
       final node = CategoryRepository.findById(categoryTree, d.categoryId!);
       if (node != null && node.isLeaf) {
         if (selectedCategory?.category.id != node.category.id) await selectCategory(node);
-      } else {
-        notes.add('لم أتأكد من الفئة، اخترها يدوياً.');
+        categorySet = true;
       }
-    } else {
-      notes.add('اختر الفئة المناسبة يدوياً.');
     }
+    if (!categorySet && d.rootCategoryId != null && (d.newSubcategory ?? '').trim().isNotEmpty) {
+      final root = CategoryRepository.findById(categoryTree, d.rootCategoryId!);
+      if (root != null) {
+        if (selectedCategory?.category.id != root.category.id) await selectCategory(root);
+        await setCustomSubcategory(d.newSubcategory!.trim());
+        categorySet = true;
+        notes.add('لم أجد فئة فرعية مناسبة فأضفت «${d.newSubcategory!.trim()}» — راجعها.');
+      }
+    }
+    if (!categorySet) notes.add('اختر الفئة المناسبة يدوياً.');
 
     // 2) الاسم والوصفان والحالة
     if (d.name.trim().isNotEmpty) nameCtrl.text = d.name.trim();
@@ -1049,15 +1063,16 @@ class AddEditProductController extends ChangeNotifier {
       if (m.isNotEmpty) selectedCurrency = m.first;
     }
     String num2(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+    final perOption = d.pricingMode == 'perOption' && d.variantPrices.isNotEmpty;
     if (d.price != null) {
       priceCtrl.text = num2(d.price!);
       if (d.originalPrice != null) originalPriceCtrl.text = num2(d.originalPrice!);
-    } else {
+    } else if (!perOption) {
       notes.add('لم يُذكر السعر — أدخله.');
     }
     if (d.quantity != null) {
       stockCtrl.text = d.quantity.toString();
-    } else {
+    } else if (!perOption) {
       notes.add('لم تُذكر الكمية — أدخلها.');
     }
 
@@ -1068,6 +1083,18 @@ class AddEditProductController extends ChangeNotifier {
       if (labels.isEmpty) continue;
       var attr = _attrByDisplayName(a.name);
       var kind = a.kind;
+      if (attr != null && attr.isVariant && kind == 'spec') {
+        // قيمة واحدة ثابتة (لون واحد، مقاس واحد…) لا تُجعل خياراً قابلاً للاختيار:
+        // نستخدم خاصية ثابتة مخصّصة باسم «<الاسم> المنتج» ما أمكن.
+        final specName = a.name.trim().endsWith('المنتج') ? a.name.trim() : '${a.name.trim()} المنتج';
+        var specAttr = customAttributeDefs.where((x) => !x.isVariant && x.name == specName).toList();
+        if (specAttr.isEmpty && addCustomAttribute(specName, kind: 'spec') == null) {
+          specAttr = [customAttributeDefs.last];
+        }
+        if (specAttr.isNotEmpty) {
+          attr = specAttr.first;
+        }
+      }
       if (attr != null) {
         // التعريف الموجود هو المرجع: خاصية الفئة الوصفية = ثابتة، وخاصية المتغيرات = خيارات.
         kind = !attr.isVariant
@@ -1105,6 +1132,47 @@ class AddEditProductController extends ChangeNotifier {
       }
     }
 
+    // 4-ب) التسعير: موحَّد (خانتا التوحيد) أو لكل خيار.
+    if (hasVariants && variantDrafts.isNotEmpty) {
+      if (perOption) {
+        setUnifyPrice(false);
+        setUnifyStock(false);
+        var matched = 0;
+        for (var i = 0; i < variantDrafts.length; i++) {
+          final draft = variantDrafts[i];
+          for (final vp in d.variantPrices) {
+            var ok = vp.combo.isNotEmpty;
+            for (final e in vp.combo.entries) {
+              final attr = _attrByDisplayName(e.key);
+              final vid = attr == null ? null : _valueIdByLabel(attr, e.value);
+              if (attr == null || vid == null || draft.optionValues[attr.key] != vid) { ok = false; break; }
+            }
+            if (!ok) continue;
+            draft.price = vp.price;
+            draft.originalPrice = (vp.originalPrice != null && vp.originalPrice! > vp.price) ? vp.originalPrice! : 0;
+            if (vp.quantity != null) draft.stock = vp.quantity!;
+            matched++;
+          }
+        }
+        notes.add(matched > 0
+            ? 'الأسعار والكميات تختلف بين الخيارات — راجعها في خطوة «الخصائص».'
+            : 'تعذّر ربط أسعار الخيارات — أدخلها يدوياً في خطوة «الخصائص».');
+      } else {
+        if (d.price != null) {
+          unifiedPriceCtrl.text = num2(d.price!);
+          unifiedOriginalCtrl.text = d.originalPrice != null ? num2(d.originalPrice!) : '';
+          setUnifyPrice(true);
+        }
+        if (d.quantity != null) {
+          unifiedStockCtrl.text = d.quantity.toString();
+          setUnifyStock(true);
+        }
+        if (d.price == null || d.quantity == null) notes.add('أكمل السعر/الكمية الناقصة في خطوة «الخصائص».');
+      }
+    } else if (hasVariants) {
+      notes.add('راجع سعر وكمية كل خيار في خطوة «الخصائص».');
+    }
+
     // 5) الصور: الرئيسية أولاً ثم الجانبية ثم صور الخيارات
     String? urlAt(int i) => (i >= 0 && i < urls.length) ? urls[i] : null;
     for (final im in d.images.where((x) => x.role == 'main')) {
@@ -1125,7 +1193,6 @@ class AddEditProductController extends ChangeNotifier {
       }
       if (!placed) addItemImage(u);
     }
-    if (hasVariants) notes.add('راجع سعر وكمية كل خيار في خطوة «الخصائص».');
 
     notifyListeners();
     return notes;

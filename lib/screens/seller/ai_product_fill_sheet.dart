@@ -91,6 +91,7 @@ class _AiFillSheetState extends State<_AiFillSheet> {
         imageUrls: urls,
         hint: _hint.text.trim(),
         categories: widget.controller.aiCategoryOptions(),
+        roots: widget.controller.aiRootOptions(),
         currencies: [for (final c in kSougaCurrencies) c.code],
       );
       if (!mounted) return;

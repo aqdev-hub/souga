@@ -1,7 +1,7 @@
 // lib/widgets/auth_shell.dart
 //
 // الهيكل المشترك لشاشات الدخول / إنشاء الحساب / نسيت كلمة المرور / تأكيد البريد.
-// الهوية (مرسومة برمجياً بالكامل في auth_art.dart، بلا صور):
+// الهوية (زخارف جاهزة كصور في assets/images/auth عبر auth_art.dart؛ البطاقة والحقول والأزرار Widgets حقيقية):
 //   هيدر حرير + شريط ذهبي معدني + حقيبة وعربة + شعار → بطاقة داكنة بحدّ ذهبي/قرمزي تتداخل مع الهيدر
 //   → (اختياري) زخرفة سفلية خلف الفوتر تمتد خلف شريط التنقل (edge-to-edge).
 //   الوضع الداكن: قرمزي + أسود   الوضع الفاتح: سماوي + أبيض   (عبر context.colors)
@@ -74,7 +74,7 @@ class _AuthShellState extends State<AuthShell> {
     final mq = MediaQuery.of(context);
 
     return Scaffold(
-      backgroundColor: dark ? const Color(0xFF080509) : c.background,
+      backgroundColor: dark ? const Color(0xFF080509) : const Color(0xFFE8F3FF),
       resizeToAvoidBottomInset: true,
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: const SystemUiOverlayStyle(
@@ -129,7 +129,7 @@ class _AuthShellState extends State<AuthShell> {
                       // التذييل (الزخرفة السفلية) خلف البطاقة وتمتد خلف شريط التنقل
                       Positioned(
                         left: 0, right: 0, bottom: 0, height: waveH,
-                        child: IgnorePointer(child: CustomPaint(painter: AuthFooterPainter(dark: dark))),
+                        child: AuthFooterArt(s: s, dark: dark),
                       ),
                       Column(children: [
                         header,
@@ -167,11 +167,7 @@ class _AuthShellState extends State<AuthShell> {
                             width: w,
                             height: footerArtH + mq.padding.bottom + linkH,
                             child: Stack(children: [
-                              Positioned.fill(
-                                child: IgnorePointer(
-                                  child: CustomPaint(painter: AuthFooterPainter(dark: dark)),
-                                ),
-                              ),
+                              Positioned.fill(child: AuthFooterArt(s: s, dark: dark)),
                               if (widget.footer != null)
                                 Positioned(left: 0, right: 0, top: 0, child: widget.footer!),
                               if (widget.bottomNote != null)
@@ -316,11 +312,7 @@ class _AuthHeader extends StatelessWidget {
         // الرسم يمتد خلف البطاقة (تداخل) وخلف شريط الحالة
         Positioned(
           left: 0, right: 0, top: 0, height: artH,
-          child: IgnorePointer(
-            child: RepaintBoundary(
-              child: CustomPaint(painter: AuthHeaderPainter(dark: dark, compact: compact)),
-            ),
-          ),
+          child: AuthHeaderArt(s: s, dark: dark, compact: compact),
         ),
 
         // الشعار (الموجود سابقاً) داخل حلقة ذهبية — لشاشة الدخول فقط
@@ -390,10 +382,7 @@ class _AuthHeader extends StatelessWidget {
           Positioned(
             top: 490 * s, left: 0, right: 0,
             child: Center(
-              child: SizedBox(
-                width: 182 * s, height: 18 * s,
-                child: const CustomPaint(painter: GoldUnderlinePainter()),
-              ),
+              child: AuthGoldUnderline(width: 182 * s),
             ),
           ),
         ],
@@ -426,7 +415,7 @@ class AuthTheme extends StatelessWidget {
     final t = Theme.of(context);
     final dark = t.brightness == Brightness.dark;
     final fill = dark ? const Color(0xFF201E21) : const Color(0xFFF1F7FD);
-    final edge = dark ? const Color(0xFF55505A) : const Color(0xFFB5C6D8);   // حدّ رمادي فضّي
+    final edge = dark ? const Color(0xFF55505A) : const Color(0xFF9DB8DB);   // حدّ رمادي فضّي
     OutlineInputBorder b(Color col, [double w = 1.1]) => OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(color: col, width: w),
@@ -518,7 +507,10 @@ class AuthPrimaryButton extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
-                  colors: [Color.lerp(c.primary, Colors.white, 0.10)!, c.primary, c.primaryDark],
+                  // الفاتح: سماوي فاتح → أزرق نيلي داكن (نفس عمق القرمزي في الداكن)
+                  colors: _isDark(context)
+                      ? [Color.lerp(c.primary, Colors.white, 0.10)!, c.primary, c.primaryDark]
+                      : const [Color(0xFF3AA3FF), Color(0xFF1668D8), Color(0xFF0B2F86)],
                   stops: const [0.0, 0.5, 1.0],
                 ),
               ),
@@ -686,7 +678,7 @@ class AuthFooterLink extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
             child: Text(action,
-                style: TextStyle(color: _isDark(context) ? c.primaryLight : c.primary, fontSize: 15, fontWeight: FontWeight.w900)),
+                style: TextStyle(color: _isDark(context) ? c.primaryLight : const Color(0xFF0B3C99), fontSize: 15, fontWeight: FontWeight.w900)),
           ),
         ),
         line(),

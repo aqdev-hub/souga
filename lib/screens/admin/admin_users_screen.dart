@@ -130,7 +130,7 @@ class _UserCard extends StatelessWidget {
   final bool       isSuper;
   const _UserCard({required this.user, required this.me, required this.isSuper});
 
-  Color  _color(SougaColors colors) => user.isAdmin ? const Color(0xFF7B1FA2) : user.isSeller ? colors.primary : const Color(0xFF1565C0);
+  Color  _color(SougaColors colors) => user.isAdmin ? const Color(0xFF7B1FA2) : user.isSeller ? colors.primary : colors.info;
   String get _label => user.isAdmin ? 'مدير' : user.isSeller ? 'بائع' : 'مشتري';
 
   void _snack(BuildContext ctx, String msg, Color color) =>

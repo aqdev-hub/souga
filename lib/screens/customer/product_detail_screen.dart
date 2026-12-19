@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../widgets/login_required_dialog.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -27,6 +28,7 @@ import '../../widgets/product/product_gallery_view.dart';
 import '../../widgets/product/product_gallery_thumbnail_bar.dart';
 import '../../services/chat_service.dart';
 import '../shared/chat_screen.dart';
+import 'cart_screen.dart';
 import '../../services/share_options_sheet.dart';
 import '../../utils/currencies.dart';
 
@@ -171,22 +173,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     super.dispose();
   }
 
-  void _requireLogin() {
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('تسجيل الدخول مطلوب'),
-        content: const Text('للقيام بذلك يجب إنشاء حساب وتسجيل الدخول.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('لاحقاً')),
-          ElevatedButton(
-            onPressed: () { Navigator.pop(context); context.read<AuthProvider>().logout(); },
-            style: ElevatedButton.styleFrom(minimumSize: const Size(0, 36)),
-            child: const Text('تسجيل الدخول'),
-          ),
-        ],
-      ),
-    );
+  void _requireLogin([String? msg]) {
+    showLoginRequiredDialog(context, message: msg ?? 'للقيام بذلك يجب إنشاء حساب وتسجيل الدخول.');
   }
 
 
@@ -431,15 +419,14 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               key: _buyKey,
               // الخطوة 2 لا تظهر إن كانت التركيبة المختارة غير قابلة للشراء.
               active: _guideStep == _GuideStep.purchase && _canPurchase,
-              ring: GuideRing.buyButton,
-              hint: 'ممتاز! الآن أكمل الشراء',
+              ring: GuideRing.fit,
+              hint: 'ممتاز! اختر: أضف إلى السلة أو اشترِ الآن',
               child: _PurchaseButtonsRow(
               // منتج متعدد الخيارات بلا اختيار صريح: الأزرار تبقى قابلة للنقر لتشغيل الإرشاد.
               canPurchase: _canPurchase || _needsChoice,
               inCart: inCart,
               onAddToCart: () {
                 if (_needsChoice) { _guideToOptions(); return; }
-                if (isGuest) { _requireLogin(); return; }
                 _setGuide(_GuideStep.none);
                 cart.addItem(
                   widget.product, quantity: _qty,
@@ -453,7 +440,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               },
               onBuyNow: () {
                 if (_needsChoice) { _guideToOptions(); return; }
-                if (isGuest) { _requireLogin(); return; }
                 _setGuide(_GuideStep.none);
                 cart.addItem(
                   widget.product, quantity: _qty,
@@ -461,7 +447,17 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   variantOptionValues: _buildVariantLabelSnapshot(),
                   unitPriceOverride: _effectivePrice,
                 );
-                Navigator.pop(context);
+                // ✅ الشراء الآن → مباشرة لشاشة السلة بحركة انزلاق (الإرشاد يتابع لزر الإتمام)
+                Navigator.of(context).push(PageRouteBuilder(
+                  transitionDuration: const Duration(milliseconds: 420),
+                  pageBuilder: (_, __, ___) => const CartScreen(),
+                  transitionsBuilder: (_, anim, __, child) => FadeTransition(
+                    opacity: anim,
+                    child: SlideTransition(
+                      position: Tween(begin: const Offset(0, .12), end: Offset.zero)
+                          .animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+                      child: child)),
+                ));
               },
             ),
             ),
@@ -1859,7 +1855,6 @@ class _ProductGalleryHeader extends StatelessWidget {
               color: isFav ? Colors.redAccent : Colors.white,
               tooltip: isFav ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة',
               onPressed: () {
-                if (isGuest) { onRequireLogin(); return; }
                 favs.toggleFavorite(
                   uid: uid, productId: product.id,
                   productName: product.name, productImage: product.firstImage,

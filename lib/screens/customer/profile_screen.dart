@@ -9,7 +9,6 @@ import '../../services/imagekit_service.dart';
 import '../../services/update_service.dart';
 import '../../utils/app_colors.dart';
 import '../../widgets/theme_mode_sheet.dart';
-import '../auth/login_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -91,9 +90,7 @@ class ProfileScreen extends StatelessWidget {
             if (isGuest) ...[
               const SizedBox(height: 12),
               OutlinedButton(
-                onPressed: () => Navigator.pushAndRemoveUntil(context,
-                    MaterialPageRoute(builder: (_) => const LoginScreen()),
-                    (r) => false),
+                onPressed: () => context.read<AuthProvider>().requestLoginFromGuest(),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Colors.white,
                   side:            const BorderSide(color: Colors.white),
@@ -695,8 +692,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return Container(
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          gradient:     const LinearGradient(
-              colors: [Color(0xFF1565C0), Color(0xFF1976D2)]),
+          gradient:     LinearGradient(
+              colors: [context.colors.primaryDark, context.colors.primary]),
           borderRadius: BorderRadius.circular(12),
         ),
         child: ListTile(
@@ -708,7 +705,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           trailing: ElevatedButton(
             style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.white,
-                foregroundColor: const Color(0xFF1565C0),
+                foregroundColor: context.colors.primaryDark,
                 minimumSize:     const Size(70, 32),
                 padding:         const EdgeInsets.symmetric(horizontal: 12)),
             onPressed: () => showDialog(
@@ -749,10 +746,10 @@ class _UpdateDialog extends StatelessWidget {
         Container(
           padding:    const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color:        const Color(0xFF1565C0).withValues(alpha: 0.1),
+            color:        context.colors.primary.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(8),
           ),
-          child: const Icon(Icons.system_update, color: Color(0xFF1565C0)),
+          child: Icon(Icons.system_update, color: context.colors.primary),
         ),
         const SizedBox(width: 12),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -790,7 +787,7 @@ class _UpdateDialog extends StatelessWidget {
           icon:  const Icon(Icons.download_outlined, size: 18),
           label: const Text('تحديث الآن'),
           style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1565C0)),
+              backgroundColor: context.colors.primary),
         ),
       ],
     );

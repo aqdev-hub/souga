@@ -395,7 +395,7 @@ class _CategoryChip extends StatelessWidget {
               color: selected ? Colors.white : Colors.white.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(16),
             ),
-            child: Icon(icon, color: selected ? const Color(0xFFC8102E) : Colors.white, size: 24),
+            child: Icon(icon, color: selected ? context.colors.primary : Colors.white, size: 24),
           ),
           const SizedBox(height: 6),
           Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,

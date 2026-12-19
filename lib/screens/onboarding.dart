@@ -10,6 +10,7 @@
 //     تناسق تجربة المستخدم بين نظامَي Onboarding في التطبيق).
 //   - خلفية الشاشة تعتمد على context.colors.background (متوافقة مع
 //     الوضع الداكن) بدل الاعتماد على لون Scaffold الافتراضي فقط.
+import '../providers/auth_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/onboarding_controller.dart';
@@ -26,6 +27,8 @@ class OnBoarding extends StatelessWidget {
     final controller = context.read<OnBoardingControllerImp>();
     await controller.completeOnboarding();
     if (!context.mounted) return;
+    // ✅ بعد الترحيب مباشرة → وضع الزائر (الدخول مطلوب عند الشراء فقط)
+    context.read<AuthProvider>().loginAsGuest();
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => const Wrapper()),
     );

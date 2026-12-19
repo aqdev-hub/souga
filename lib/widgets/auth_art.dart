@@ -11,7 +11,7 @@ import 'package:flutter/widgets.dart';
 
 const double kArtW = 841.0;
 const double kHeaderArtH = 700.0;   // ارتفاع صورة الهيدر (وحدات)
-const double kFooterArtH = 200.0;   // ارتفاع صورة الفوتر (وحدات)
+const double kFooterArtH = 240.0;   // ارتفاع صورة الفوتر (وحدات)
 
 const _dir = 'assets/images/auth';
 
@@ -46,7 +46,7 @@ class AuthHeaderArt extends StatelessWidget {
           ),
           if (!compact) ...[
             // الحقيبة (يسار) والسلة (يمين) — صورتان مستقلتان بلون الثيم
-            Positioned(left: 10 * s, top: 110 * s, width: 260 * s, height: 290 * s, child: _img(_p('bag', dark))),
+            Positioned(left: 10 * s, top: 110 * s, width: 260 * s, height: 300 * s, child: _img(_p('bag', dark))),
             Positioned(left: 665 * s, top: 283 * s, width: 160 * s, height: 160 * s, child: _img(_p('cart', dark))),
           ],
         ]),
@@ -72,11 +72,31 @@ class AuthFooterArt extends StatelessWidget {
   }
 }
 
-/// الخط الذهبي المنحني تحت العبارة التعريفية.
+/// الخط الذهبي اللامع تحت العبارة التعريفية (هلال سميك مدبّب الطرفين).
 class AuthGoldUnderline extends StatelessWidget {
   final double width;
-  const AuthGoldUnderline({super.key, required this.width});
+  final bool dark;
+  const AuthGoldUnderline({super.key, required this.width, required this.dark});
   @override
   Widget build(BuildContext context) =>
-      _img('$_dir/auth_underline.webp', width: width, height: width * 18 / 182);
+      _img(_p('underline', dark), width: width, height: width * 34 / 260);
+}
+
+/// شعار سوجا بخلفية شفافة (حلقة ذهبية + حروف) — يناسب الثيمين لأن ما خلفه هو الهيدر نفسه.
+class AuthLogo extends StatelessWidget {
+  final double size;
+  const AuthLogo({super.key, required this.size});
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: size,
+        height: size,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            // توهّج ذهبي ناعم خلف الحلقة
+            boxShadow: [BoxShadow(color: const Color(0x66E9B964), blurRadius: size * 0.12, spreadRadius: -size * 0.02)],
+          ),
+          child: Image.asset('$_dir/auth_logo.webp', fit: BoxFit.contain, filterQuality: FilterQuality.high, excludeFromSemantics: true),
+        ),
+      );
 }

@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../utils/app_colors.dart';
 
 class OnboardingStep {
   final String   title;
@@ -134,7 +135,7 @@ class _OnboardingSheet extends StatelessWidget {
 
     return Container(
       // ── لون أزرق/سماوي شفاف كما طلب ──────────────────────────────────
-      color: const Color(0xFF0D47A1).withValues(alpha: 0.82),
+      color: context.colors.primaryDark.withValues(alpha: 0.88),
       child: SafeArea(
         child: Column(children: [
           // ── زر تخطي ────────────────────────────────────────────────────
@@ -204,7 +205,7 @@ class _OnboardingSheet extends StatelessWidget {
                 onPressed: onNext,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.white,
-                  foregroundColor: const Color(0xFF0D47A1),
+                  foregroundColor: context.colors.primaryDark,
                   padding: const EdgeInsets.symmetric(
                       horizontal: 28, vertical: 13),
                   shape: RoundedRectangleBorder(

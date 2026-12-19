@@ -107,6 +107,8 @@ class AuthProvider extends ChangeNotifier with WidgetsBindingObserver {
     try {
       final fbUser = _auth.currentUser;
       if (fbUser == null) {
+        // ✅ زائر سابق (أنهى الترحيب ولم يسجّل) → يعود لوضع الزائر مباشرة
+        if (await _wasGuest()) { loginAsGuest(); return; }
         _status = AuthStatus.unauthenticated;
         notifyListeners();
         return;
@@ -415,6 +417,8 @@ class AuthProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   // ── LOGOUT ─────────────────────────────────────────────────────────────────
   Future<void> logout() async {
+    // زائر: «الخروج» = الانتقال لشاشة الدخول مع إبقاء بياناته المحلية
+    if (_status == AuthStatus.guest) { requestLoginFromGuest(); return; }
     _authOpDepth++;
     // ✅ نلتقط uid الحساب الحالي قبل مسحه، لحذف رمز الإشعارات (FCM) الخاص
     // به من Firestore — يمنع وصول إشعارات هذا الحساب لأي مستخدم لاحق
@@ -437,13 +441,42 @@ class AuthProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  // ── وضع الزائر ──────────────────────────────────────────────────────────────
+  static const String _guestPref = 'souga_guest_mode';
+  bool _returnToGuest = false;
+
+  /// هل وصل المستخدم لشاشة الدخول من وضع الزائر (يظهر له سهم رجوع للتصفح)؟
+  bool get canReturnToGuest => _returnToGuest;
+
+  Future<bool> _wasGuest() async {
+    try { return (await SharedPreferences.getInstance()).getBool(_guestPref) ?? false; }
+    catch (_) { return false; }
+  }
+
+  Future<void> _setGuestPref(bool v) async {
+    try { await (await SharedPreferences.getInstance()).setBool(_guestPref, v); } catch (_) {}
+  }
+
+  /// يدخل وضع الزائر (بعد الترحيب مباشرة). يُحفظ ليستمر في التشغيلات اللاحقة.
   void loginAsGuest() {
     _currentUser = UserModel(
       uid: 'guest', name: 'زائر', email: '',
       role: 'customer', createdAt: DateTime.now(),
     );
     _activeUid = null;
+    _returnToGuest = false;
     _status    = AuthStatus.guest;
+    unawaited(_setGuestPref(true));
+    notifyListeners();
+  }
+
+  /// الزائر يريد تسجيل الدخول/إنشاء حساب (من نافذة «تسجيل الدخول مطلوب» مثلاً).
+  /// سلّته ومفضلته المحلية لا تُمسّ، وتُدمج بحسابه تلقائياً عند نجاح الدخول.
+  void requestLoginFromGuest() {
+    if (_status != AuthStatus.guest) return;
+    _currentUser = null;
+    _returnToGuest = true;
+    _status = AuthStatus.unauthenticated;
     notifyListeners();
   }
 
@@ -521,7 +554,8 @@ class AuthProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   // ── helpers ────────────────────────────────────────────────────────────────
   void _enter(UserModel user, String uid) {
-    _currentUser = user; _activeUid = uid;
+    _currentUser = user; _activeUid = uid; _returnToGuest = false;
+    unawaited(_setGuestPref(false));
     _status = AuthStatus.authenticated; notifyListeners();
   }
 

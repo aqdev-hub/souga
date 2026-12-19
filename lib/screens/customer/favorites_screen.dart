@@ -15,31 +15,13 @@ class FavoritesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = context.watch<AuthProvider>().currentUser;
-    final isGuest = user == null || user.uid == 'guest';
+    final uid = context.watch<AuthProvider>().currentUser?.uid ?? 'guest';
     final colors = context.colors;
-
-    if (isGuest) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('المفضلة')),
-        body: Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(Icons.favorite_outline, size: 80, color: colors.border),
-          const SizedBox(height: 16),
-          Text('سجّل دخولك لحفظ منتجاتك المفضلة',
-              style: TextStyle(color: colors.textSecondary, fontSize: 15)),
-          const SizedBox(height: 20),
-          ElevatedButton(
-            onPressed: () => context.read<AuthProvider>().logout(),
-            child: const Text('تسجيل الدخول'),
-          ),
-        ])),
-      );
-    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('المفضلة')),
       body: StreamBuilder<List<String>>(
-        stream: context.read<FavoritesProvider>().favoritesStream(user.uid),
+        stream: context.read<FavoritesProvider>().favoritesStream(uid),
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());

@@ -37,7 +37,7 @@ class _AiFillSheet extends StatefulWidget {
 }
 
 class _AiFillSheetState extends State<_AiFillSheet> {
-  static const int _maxImages = 8;
+  static const int _maxImages = 15;
   final List<File> _files = [];
   final TextEditingController _hint = TextEditingController();
   bool _busy = false;
@@ -69,12 +69,12 @@ class _AiFillSheetState extends State<_AiFillSheet> {
     if (_files.isEmpty || _busy) return;
     setState(() { _busy = true; _error = null; });
     try {
-      // 1) رفع الصور (3 في الوقت نفسه) مع الحفاظ على الترتيب.
+      // 1) رفع الصور (5 في الوقت نفسه) مع الحفاظ على الترتيب.
       final urls = <String>[];
-      for (var s = 0; s < _files.length; s += 3) {
+      for (var s = 0; s < _files.length; s += 5) {
         if (!mounted) return;
-        setState(() => _status = 'رفع الصور ${s + 1}–${(s + 3).clamp(1, _files.length)} من ${_files.length}...');
-        final batch = _files.skip(s).take(3).toList();
+        setState(() => _status = 'رفع الصور ${s + 1}–${(s + 5).clamp(1, _files.length)} من ${_files.length}...');
+        final batch = _files.skip(s).take(5).toList();
         final res = await Future.wait(batch.map((f) => ImageKitService.uploadImage(f, 'products')));
         for (final u in res) {
           if (u != null && u.isNotEmpty) urls.add(u);

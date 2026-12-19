@@ -56,7 +56,7 @@ class AppTheme {
       ),
       appBarTheme: AppBarTheme(
         // ✅ لون موحّد لكل الترويسات = لون ترويسة شاشات المصادقة (حرير w2 — ألوان الزخارف في assets/images/auth)
-        backgroundColor: brightness == Brightness.dark ? const Color(0xFF6D0120) : const Color(0xFF1E90FF),
+        backgroundColor: brightness == Brightness.dark ? const Color(0xFF6D0120) : const Color(0xFF087DB8),
         foregroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0,

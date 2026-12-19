@@ -1,6 +1,7 @@
 // lib/screens/customer/cart_screen.dart
 
 import 'package:flutter/material.dart';
+import '../../widgets/login_required_dialog.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/cart_provider.dart';
@@ -19,27 +20,6 @@ class CartScreen extends StatelessWidget {
     final cart = context.watch<CartProvider>();
     final isGuest = context.watch<AuthProvider>().isGuest;
     final colors = context.colors;
-
-    // زائر → رسالة تسجيل الدخول
-    if (isGuest) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('السلة')),
-        body: Center(child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(Icons.shopping_cart_outlined, size: 90, color: colors.border),
-            const SizedBox(height: 20),
-            Text('للوصول للسلة يجب تسجيل الدخول',
-                textAlign: TextAlign.center, style: TextStyle(fontSize: 16, color: colors.textSecondary)),
-            const SizedBox(height: 24),
-            ElevatedButton(
-              onPressed: () => context.read<AuthProvider>().logout(),
-              child: const Text('تسجيل الدخول'),
-            ),
-          ]),
-        )),
-      );
-    }
 
     return Scaffold(
       appBar: AppBar(
@@ -172,7 +152,14 @@ class CartScreen extends StatelessWidget {
                       ring: GuideRing.fit,
                       hint: 'اضغط لإتمام طلبك',
                       child: ElevatedButton(
-                        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CheckoutScreen())),
+                        onPressed: () {
+                          if (isGuest) {
+                            showLoginRequiredDialog(context,
+                                message: 'لإتمام طلبك يجب تسجيل الدخول أو إنشاء حساب.');
+                            return;
+                          }
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => const CheckoutScreen()));
+                        },
                         child: const Text('إتمام الطلب'),
                       ),
                     ),

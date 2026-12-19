@@ -56,8 +56,23 @@ class CartProvider extends ChangeNotifier {
   Future<void> bindUser(String? uid) async {
     final targetUid = (uid == null || uid.isEmpty) ? _guestKey : uid;
     if (targetUid == _boundUid) return; // لا تغيير فعلي
+    final fromGuest = _boundUid == _guestKey && targetUid != _guestKey;
+    final guestItems = fromGuest ? List<CartItem>.of(_items) : const <CartItem>[];
     _boundUid = targetUid;
     await _loadFromStorage();
+    // ✅ زائر سجّل دخوله: ندمج سلّته المحلية في سلة حسابه (بلا تكرار) ثم نفرّغ سلة الزائر
+    if (fromGuest && guestItems.isNotEmpty) {
+      for (final g in guestItems) {
+        final i = _items.indexWhere(
+            (e) => e.productId == g.productId && e.variantId == g.variantId);
+        if (i < 0) _items.add(g);
+      }
+      notifyListeners();
+      await _saveToStorage();
+      try {
+        (await SharedPreferences.getInstance()).remove(_keyFor(_guestKey));
+      } catch (_) {}
+    }
   }
 
   Future<void> _loadFromStorage() async {

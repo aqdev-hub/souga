@@ -15,6 +15,7 @@ import 'providers/onboarding_controller.dart';
 import 'screens/onboarding.dart';
 import 'screens/wrapper.dart';
 import 'services/deep_link_service.dart';
+import 'services/home_feed_service.dart';
 import 'services/startup_tasks.dart';
 import 'services/theme_service.dart';
 import 'services/update_service.dart';
@@ -28,18 +29,21 @@ void main() async {
     statusBarIconBrightness: Brightness.light,
   ));
 
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  // ✅ تسريع الإقلاع: نُشغّل التهيئات المستقلة بالتوازي بدل التسلسل
+  // (Firebase + قراءة رقم النسخة + فحص الترحيب) فتقصر مدة شاشة التحميل.
+  final results = await Future.wait<dynamic>([
+    Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform),
+    AppUpdateService.init(),
+    OnBoardingControllerImp.hasSeenOnboarding(),
+  ]);
+  final seenOnboarding = results[2] as bool;
+
   unawaited(StartupTasks.run());
-  // ✅ تفعيل استقبال روابط Deep Link (souga://product/ID)
-  // يجب استدعاؤها بعد تهيئة Firebase لأن معالجة الرابط تحتاج Firestore.
+  // ✅ تسخين بيانات الرئيسية: نبدأ جلب المنتجات الآن (قبل بناء الواجهة وانتهاء
+  // bootstrap المصادقة) — HomeFeedService يخزّنها مؤقتاً فتظهر فور فتح الرئيسية.
+  unawaited(HomeFeedService.load('').catchError((_) => const HomeFeed(newest: [], topRated: [], popular: [], deals: [])));
+  // ✅ تفعيل استقبال روابط Deep Link (souga://product/ID) — بعد Firebase.
   DeepLinkService.init();
-
-  // ✅ قراءة رقم النسخة الفعلي (لنظام التحديث) قبل أي فحص
-  await AppUpdateService.init();
-
-  // ✅ هل شاهد المستخدم شاشة الترحيب (Onboarding) من قبل؟
-  // تُفحص مرة واحدة فقط عند الإقلاع لتحديد الشاشة الأولى للتطبيق.
-  final seenOnboarding = await OnBoardingControllerImp.hasSeenOnboarding();
 
   runApp(SougaApp(seenOnboarding: seenOnboarding));
 }

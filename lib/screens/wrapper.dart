@@ -1,4 +1,5 @@
 // lib/screens/wrapper.dart
+import '../providers/favorites_provider.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -51,6 +52,8 @@ class Wrapper extends StatelessWidget {
             // بين الحسابات على نفس الجهاز) — Idempotent وآمن الاستدعاء
             // المتكرر (لا يفعل شيئاً إن كانت السلة مرتبطة بالفعل بنفس uid).
             unawaited(context.read<CartProvider>().bindUser(user.uid));
+            // ✅ مفضلة الزائر المحلية تُرفع لحسابه
+            unawaited(context.read<FavoritesProvider>().syncGuestToUser(user.uid));
             unawaited(PushNotificationService.init(uid: user.uid));
 
             // ✅ حساب جديد لم يؤكد بريده → شاشة رمز التأكيد (الحسابات القديمة لا تتأثر)

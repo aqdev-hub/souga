@@ -94,17 +94,24 @@ class _PurchaseGuideState extends State<PurchaseGuide> with SingleTickerProvider
     return Stack(clipBehavior: Clip.none, children: [
       Padding(
         padding: EdgeInsets.only(top: band ? PurchaseGuide.bandH : 0),
-        child: widget.child,
+        // ✅ إطار الخيارات يحيط بالمحتوى من الخارج (لا يقطع الألوان ولا يلامس «اللون:»)
+        child: widget.active && widget.ring == GuideRing.optionsCircle
+            ? Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), child: widget.child)
+            : widget.child,
       ),
       if (widget.active && band && widget.hint.isNotEmpty)
         Positioned(
-          top: 0, left: 0, right: 0, height: PurchaseGuide.bandH,
+          top: 0, height: 42,
+          // النص بجانب الشارة في جهة البداية (يمين في RTL)، دون انعكاس
+          left: rtl ? 12 : 12 + 34 + 8,
+          right: rtl ? 12 + 34 + 8 : 12,
           child: IgnorePointer(
             child: Align(
-              alignment: Alignment.topCenter,
+              alignment: AlignmentDirectional.centerStart,
               child: Semantics(
                 liveRegion: true,
                 child: Text(widget.hint,
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.accent)),
               ),
             ),
@@ -190,13 +197,13 @@ class _GuidePainter extends CustomPainter {
       case GuideRing.optionsCircle:
         // ✅ نُدخل الإطار 10px أفقياً: الإطار العريض كان يلامس حافة الشاشة فتُقصّ
         // الموجات والشارة عند الحافة (ظهر ذلك في فيديو المستخدم).
-        target = Rect.fromLTWH(10, top, math.max(0.0, size.width - 20), childH);
+        target = Rect.fromLTWH(6, top + 2, math.max(0.0, size.width - 12), math.max(0.0, childH - 4));
         break;
       case GuideRing.fit:
         target = Rect.fromLTWH(0, top, size.width, childH);
         break;
     }
-    final base = target.inflate(3);
+    final base = ring == GuideRing.optionsCircle ? target : target.inflate(3);
     final spread = ring == GuideRing.optionsCircle
         ? 6.0
         : math.min(16.0, math.max(6.0, target.shortestSide * 0.35)); // موجات أصغر للعناصر الصغيرة
@@ -229,7 +236,7 @@ class _GuidePainter extends CustomPainter {
     final Offset badgeC;
     if (inBand) {
       final bx = rtl ? size.width - bd / 2 - 12 : bd / 2 + 12;
-      badgeC = Offset(bx, top - bd / 2 - 7 + float);
+      badgeC = Offset(bx, 21 + float);
     } else {
       final bx = rtl ? base.right - 6 : base.left + 6; // ركن البداية العلوي
       badgeC = Offset(bx, base.top + float);
@@ -264,12 +271,13 @@ class _GuidePainter extends CustomPainter {
       ..color = color;
     Offset start, end, ctrl;
     if (inBand) {
-      // سهم أفقي منحنٍ قليلاً تحت سطر النص (النص في أعلى الشريط y≈0–20) إلى
-      // جانب الشارة — لا يمرّ فوق النص ولا يخترق الشارة.
-      final dir = rtl ? 1.0 : -1.0; // اتجاه الحركة نحو الشارة
-      start = Offset(size.width / 2 - dir * 70, top - 22);
-      end = Offset(badgeC.dx - dir * (bd / 2 + 4), badgeC.dy);
-      ctrl = Offset((start.dx + end.dx) / 2, top - 4);
+      // سهم قصير منقّط ينزل من تحت النص ويشير بحدّ رأسه إلى أعلى الإطار.
+      // dir: اتجاه الانحناء نحو داخل الشاشة من جهة البداية (RTL: لليسار).
+      final dir = rtl ? -1.0 : 1.0;
+      final sx = rtl ? size.width - 12 - bd - 8 - 26 : 12 + bd + 8 + 26;
+      start = Offset(sx, 34);
+      end = Offset(sx + dir * 34, base.top - 4);
+      ctrl = Offset(end.dx, start.dy); // ينحني ثم ينزل عمودياً فيشير رأس السهم للأسفل نحو الإطار
     } else {
       end = Offset(badgeC.dx, badgeC.dy - bd / 2 - 3);
       start = Offset(end.dx + (rtl ? -46 : 46), end.dy - 40);

@@ -252,7 +252,10 @@ class _LoginScreenState extends State<LoginScreen> {
     final colors = context.colors;
     final anyBusy = _emailBusy || _googleBusy;
 
+    final canGuest = context.watch<AuthProvider>().canReturnToGuest;
     return AuthShell(
+      showBack: canGuest,
+      onBack: canGuest ? () => context.read<AuthProvider>().loginAsGuest() : null,
       bottomWave: true,
       // ✅ شفافية: رابط سياسة الخصوصية فوق التذييل (لا يغيّر ارتفاع الشاشة المطابق للمرجع)
       bottomNote: const PrivacyConsentNote(onArt: true),
@@ -343,14 +346,6 @@ class _LoginScreenState extends State<LoginScreen> {
               onPressed: anyBusy ? null : _loginWithGoogle,
               leading: const SizedBox(width: 24, height: 24, child: CustomPaint(painter: _GoogleLogoPainter())),
               label: _googleBusy ? 'جاري الاتصال بجوجل…' : 'المتابعة بحساب جوجل',
-            ),
-            const SizedBox(height: 6),
-
-            TextButton.icon(
-              onPressed: anyBusy ? null : () => context.read<AuthProvider>().loginAsGuest(),
-              icon: Icon(Icons.person_rounded, size: 22, color: colors.primaryLight),
-              label: const Text('تصفّح بدون تسجيل', style: TextStyle(fontSize: 15)),
-              style: TextButton.styleFrom(foregroundColor: colors.textPrimary, overlayColor: colors.primary, side: BorderSide.none),
             ),
           ]),
         ),

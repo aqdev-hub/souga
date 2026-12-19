@@ -159,8 +159,6 @@ class _FavoriteButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().currentUser;
     final uid = user?.uid ?? 'guest';
-    if (uid == 'guest') return const SizedBox();
-
     return StreamBuilder<bool>(
       stream: context.watch<FavoritesProvider>().isFavoriteStream(uid, product.id),
       builder: (_, snap) {

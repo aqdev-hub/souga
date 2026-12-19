@@ -74,7 +74,7 @@ class _AuthShellState extends State<AuthShell> {
     final mq = MediaQuery.of(context);
 
     return Scaffold(
-      backgroundColor: dark ? const Color(0xFF080509) : const Color(0xFFE8F3FF),
+      backgroundColor: dark ? const Color(0xFF080509) : const Color(0xFFEAF5FC),
       resizeToAvoidBottomInset: true,
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: const SystemUiOverlayStyle(
@@ -236,7 +236,7 @@ class AuthCard extends StatelessWidget {
           end: Alignment.bottomCenter,
           colors: dark
               ? const [Color(0xFF100E13), Color(0xFF1D1C20), Color(0xFF121014)]
-              : const [Color(0xFFFFFFFF), Color(0xFFF6FAFF), Color(0xFFEEF6FE)],
+              : const [Color(0xFFF8FCFF), Color(0xFFEFF7FC), Color(0xFFE6F2F9)],
           stops: const [0.0, 0.55, 1.0],
         ),
       ),
@@ -315,35 +315,10 @@ class _AuthHeader extends StatelessWidget {
           child: AuthHeaderArt(s: s, dark: dark, compact: compact),
         ),
 
-        // الشعار (الموجود سابقاً) داخل حلقة ذهبية — لشاشة الدخول فقط
+        // الشعار: صورة بخلفية شفافة (حلقة ذهبية مدمجة) — لشاشة الدخول وحدها
         if (!compact) Positioned(
           top: logoTop, left: 0, right: 0,
-          child: Center(
-            child: Container(
-              width: logoD, height: logoD,
-              padding: EdgeInsets.all(math.max(2.0, logoD * 0.014)),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: const SweepGradient(colors: [
-                  Color(0xFF6E4413), Color(0xFFE9B964), Color(0xFFFFF1BE), Color(0xFFE3AE58), Color(0xFF9A6420), Color(0xFF6E4413),
-                ]),
-                boxShadow: [
-                  BoxShadow(color: const Color(0xFFE9B964).withValues(alpha: 0.40), blurRadius: 22 * s * 2),
-                  BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 14, offset: const Offset(0, 8)),
-                ],
-              ),
-              child: ClipOval(
-                child: Image.asset(
-                  'assets/images/app_logo.png',
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
-                    color: Colors.white,
-                    child: Icon(Icons.storefront_rounded, size: logoD * .5, color: c.primary),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          child: Center(child: AuthLogo(size: logoD)),
         ),
 
         // العنوان
@@ -380,9 +355,9 @@ class _AuthHeader extends StatelessWidget {
           ),
           // الخط الذهبي المنحني (إلزامي تحت العبارة)
           Positioned(
-            top: 490 * s, left: 0, right: 0,
+            top: 486 * s, left: 0, right: 0,
             child: Center(
-              child: AuthGoldUnderline(width: 182 * s),
+              child: AuthGoldUnderline(width: 240 * s, dark: dark),
             ),
           ),
         ],
@@ -414,8 +389,8 @@ class AuthTheme extends StatelessWidget {
     final c = context.colors;
     final t = Theme.of(context);
     final dark = t.brightness == Brightness.dark;
-    final fill = dark ? const Color(0xFF201E21) : const Color(0xFFF1F7FD);
-    final edge = dark ? const Color(0xFF55505A) : const Color(0xFF9DB8DB);   // حدّ رمادي فضّي
+    final fill = dark ? const Color(0xFF201E21) : const Color(0xFFEDF6FB);
+    final edge = dark ? const Color(0xFF55505A) : const Color(0xFF9CC3DA);   // حدّ رمادي فضّي
     OutlineInputBorder b(Color col, [double w = 1.1]) => OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(color: col, width: w),
@@ -495,7 +470,7 @@ class AuthPrimaryButton extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(r),
           // حدّ ذهبي-وردي
-          gradient: const LinearGradient(colors: [Color(0xFFF3CC83), Color(0xFFFF7A9C), Color(0xFFE3AE58)]),
+          gradient: LinearGradient(colors: [const Color(0xFFF3CC83), _isDark(context) ? const Color(0xFFFF7A9C) : const Color(0xFF8ED7F5), const Color(0xFFE3AE58)]),
           boxShadow: [BoxShadow(color: c.primary.withValues(alpha: 0.45), blurRadius: 18, offset: const Offset(0, 6))],
         ),
         child: ClipRRect(
@@ -510,7 +485,7 @@ class AuthPrimaryButton extends StatelessWidget {
                   // الفاتح: سماوي فاتح → أزرق نيلي داكن (نفس عمق القرمزي في الداكن)
                   colors: _isDark(context)
                       ? [Color.lerp(c.primary, Colors.white, 0.10)!, c.primary, c.primaryDark]
-                      : const [Color(0xFF3AA3FF), Color(0xFF1668D8), Color(0xFF0B2F86)],
+                      : const [Color(0xFF36A9E1), Color(0xFF168BCB), Color(0xFF07518A)],
                   stops: const [0.0, 0.5, 1.0],
                 ),
               ),
@@ -678,7 +653,7 @@ class AuthFooterLink extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
             child: Text(action,
-                style: TextStyle(color: _isDark(context) ? c.primaryLight : const Color(0xFF0B3C99), fontSize: 15, fontWeight: FontWeight.w900)),
+                style: TextStyle(color: _isDark(context) ? c.primaryLight : const Color(0xFF07518A), fontSize: 15, fontWeight: FontWeight.w900)),
           ),
         ),
         line(),

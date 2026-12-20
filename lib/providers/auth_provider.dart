@@ -107,8 +107,11 @@ class AuthProvider extends ChangeNotifier with WidgetsBindingObserver {
     try {
       final fbUser = _auth.currentUser;
       if (fbUser == null) {
+        // سباق: AuthProvider ينشأ كسولاً أول مرة من شاشة الترحيب، فقد يستدعى loginAsGuest قبل انتهاء هذا الفحص
+        if (_status == AuthStatus.guest) return;
         // ✅ زائر سابق (أنهى الترحيب ولم يسجّل) → يعود لوضع الزائر مباشرة
-        if (await _wasGuest()) { loginAsGuest(); return; }
+        if (await _wasGuest()) { if (_status != AuthStatus.guest) loginAsGuest(); return; }
+        if (_status == AuthStatus.guest) return;
         _status = AuthStatus.unauthenticated;
         notifyListeners();
         return;

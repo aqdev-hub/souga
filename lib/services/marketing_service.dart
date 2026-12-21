@@ -320,6 +320,8 @@ class _MarketingAdScreenState extends State<MarketingAdScreen>
   String _currencySymbol() {
     switch (widget.currencyCode.toUpperCase()) {
       case 'YER': return 'ر.ي';
+      case 'YERO': return 'ر.ي قديم';
+      case 'YERN': return 'ر.ي جديد';
       case 'USD': return '\$';
       case 'EUR': return '€';
       case 'SAR': return 'ر.س';

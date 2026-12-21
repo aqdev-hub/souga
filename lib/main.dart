@@ -39,9 +39,8 @@ void main() async {
   final seenOnboarding = results[2] as bool;
 
   unawaited(StartupTasks.run());
-  // ✅ تسخين بيانات الرئيسية: نبدأ جلب المنتجات الآن (قبل بناء الواجهة وانتهاء
-  // bootstrap المصادقة) — HomeFeedService يخزّنها مؤقتاً فتظهر فور فتح الرئيسية.
-  unawaited(HomeFeedService.load('').catchError((_) => const HomeFeed(newest: [], topRated: [], popular: [], deals: [])));
+  // ✅ تسخين: صفحة المنتجات الأولى (12 فقط) ثم الباقي بالتتابع، قبل بناء الواجهة.
+  HomeFeedService.prefetch();
   // ✅ تفعيل استقبال روابط Deep Link (souga://product/ID) — بعد Firebase.
   DeepLinkService.init();
 

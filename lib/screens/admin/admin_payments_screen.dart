@@ -6,6 +6,7 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import '../../utils/currencies.dart' show currencyDisplay;
 
 import '../../models/order_model.dart';
 import '../../services/imagekit_service.dart';
@@ -136,7 +137,7 @@ class _PaymentsTab extends StatelessWidget {
                         Text(
                             OrderUi.money(
                                 (d['amount'] as num?)?.toDouble() ?? 0,
-                                (d['currencyCode'] ?? '').toString()),
+                                currencyDisplay((d['currencyCode'] ?? '').toString())),
                             style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,

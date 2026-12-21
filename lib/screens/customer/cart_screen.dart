@@ -151,7 +151,8 @@ class CartScreen extends StatelessWidget {
                       active: PurchaseGuideFlow.instance.running,
                       ring: GuideRing.fit,
                       hint: 'اضغط لإتمام طلبك',
-                      child: ElevatedButton(
+                      // ✅ الزر بعرض كامل: شريط التلميح يتبع عرض الزر فلا يُقصّ النص
+                      child: SizedBox(width: double.infinity, child: ElevatedButton(
                         onPressed: () {
                           if (isGuest) {
                             showLoginRequiredDialog(context,
@@ -161,7 +162,7 @@ class CartScreen extends StatelessWidget {
                           Navigator.push(context, MaterialPageRoute(builder: (_) => const CheckoutScreen()));
                         },
                         child: const Text('إتمام الطلب'),
-                      ),
+                      )),
                     ),
                   ),
                 ]),

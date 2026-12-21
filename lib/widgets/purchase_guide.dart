@@ -86,18 +86,20 @@ class _PurchaseGuideState extends State<PurchaseGuide> with SingleTickerProvider
   @override
   Widget build(BuildContext context) {
     final band = !widget.noBand && (widget.active || widget.reserveBand);
-    if (!widget.active && !band) return widget.child;
+    // ⚠️ لا نُرجع widget.child مباشرة عند عدم النشاط: تغيّر موضع الابن في الشجرة (Stack ↔ مباشر)
+    // كان يُعيد إنشاء State للابن (مثل اختيارات المتغيرات) فيضيع اختيار المستخدم وتتكرر حلقة الإرشاد.
+    // البنية هنا ثابتة دائماً؛ يتغير فقط الحشو والطبقات العلوية.
     final c = context.colors;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final reduce = MediaQuery.of(context).disableAnimations;
 
     return Stack(clipBehavior: Clip.none, children: [
       Padding(
-        padding: EdgeInsets.only(top: band ? PurchaseGuide.bandH : 0),
-        // ✅ إطار الخيارات يحيط بالمحتوى من الخارج (لا يقطع الألوان ولا يلامس «اللون:»)
-        child: widget.active && widget.ring == GuideRing.optionsCircle
-            ? Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), child: widget.child)
-            : widget.child,
+        // إطار الخيارات يحيط بالمحتوى من الخارج (لا يقطع الألوان ولا يلامس «اللون:»)
+        padding: (widget.active && widget.ring == GuideRing.optionsCircle)
+            ? EdgeInsets.fromLTRB(10, (band ? PurchaseGuide.bandH : 0) + 8, 10, 8)
+            : EdgeInsets.only(top: band ? PurchaseGuide.bandH : 0),
+        child: widget.child,
       ),
       if (widget.active && band && widget.hint.isNotEmpty)
         Positioned(
@@ -110,9 +112,14 @@ class _PurchaseGuideState extends State<PurchaseGuide> with SingleTickerProvider
               alignment: AlignmentDirectional.centerStart,
               child: Semantics(
                 liveRegion: true,
-                child: Text(widget.hint,
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.accent)),
+                // يصغُر النص تلقائياً بدل القصّ إذا ضاق الشريط
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(widget.hint,
+                      maxLines: 1,
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.accent)),
+                ),
               ),
             ),
           ),

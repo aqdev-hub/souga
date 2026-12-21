@@ -62,6 +62,8 @@ class AiProductDraft {
   final double? price;
   final double? originalPrice;
   final String? currency;
+  /// السعر بريال يمني لكن لم يتضح (من الشرح/الصور) أهو قديم أم جديد → يختاره البائع يدوياً.
+  final bool yemeniAmbiguous;
   final int? quantity;
   final List<AiFillImage> images;
   final List<AiFillAttribute> attributes;
@@ -79,6 +81,7 @@ class AiProductDraft {
     this.price,
     this.originalPrice,
     this.currency,
+    this.yemeniAmbiguous = false,
     this.quantity,
     this.images = const [],
     this.attributes = const [],
@@ -111,6 +114,7 @@ class AiProductDraft {
       price: d(m['price']),
       originalPrice: d(m['originalPrice']),
       currency: m['currency']?.toString(),
+      yemeniAmbiguous: m['yemeniAmbiguous'] == true,
       quantity: (m['quantity'] as num?)?.toInt(),
       images: [
         for (final i in (m['images'] as List? ?? const []))

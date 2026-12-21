@@ -76,10 +76,10 @@ Future<SougaCurrency?> showCurrencyPicker(BuildContext context, {SougaCurrency? 
   return showSearchablePicker<SougaCurrency>(
     context: context,
     title: 'اختر العملة',
-    hint: 'ابحث: ريال، ريال يمني، USD، \$ ...',
-    items: kSougaCurrencies,
+    hint: 'ابحث: ريال، يمني قديم، يمني جديد، USD ...',
+    items: currencyPickerItems(selected),
     selected: selected,
-    search: searchCurrencies,
+    search: (q) => searchCurrencies(q, source: currencyPickerItems(selected)),
     emptyMessage: 'لا توجد عملة مطابقة للبحث',
     itemBuilder: (ctx, c, sel) {
       final colors = ctx.colors;

@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import '../../utils/currencies.dart' show currencyDisplay;
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -173,7 +174,7 @@ class _PaymentCardState extends State<_PaymentCard> {
                 Icon(Icons.account_balance_wallet_outlined, color: colors.primary),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text('المبلغ المطلوب: ${OrderUi.money(amount, cur)}',
+                  child: Text('المبلغ المطلوب: ${OrderUi.money(amount, currencyDisplay(cur))}',
                       style: TextStyle(
                           fontSize: 16, fontWeight: FontWeight.bold, color: colors.primary)),
                 ),

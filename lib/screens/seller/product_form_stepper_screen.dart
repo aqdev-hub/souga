@@ -693,6 +693,28 @@ class _BasicInfoStepState extends State<_BasicInfoStep> {
           ),
           const SizedBox(height: 6),
           Center(child: _requiredLabel(context, 'الصورة الرئيسية')),
+          if (controller.canBuildCompositeHero) ...[
+            const SizedBox(height: 6),
+            Center(
+              child: TextButton.icon(
+                onPressed: controller.buildingComposite
+                    ? null
+                    : () async {
+                        final err = await controller.buildCompositeHero();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(SnackBar(
+                            content: Text(err ?? '✅ تم إنشاء صورة رئيسية تُظهر ألوان المنتج. صور الألوان الأصلية كما هي.'),
+                          ));
+                      },
+                icon: controller.buildingComposite
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.palette_outlined, size: 18),
+                label: const Text('إنشاء صورة رئيسية تُظهر الألوان', style: TextStyle(fontSize: 12.5)),
+              ),
+            ),
+          ],
           const SizedBox(height: 20),
 
           _requiredLabel(context, 'اسم المنتج'),
@@ -790,7 +812,11 @@ class _PricingStockCard extends StatelessWidget {
         child: Container(
           height: 48,
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(border: Border.all(color: colors.border), borderRadius: BorderRadius.circular(14)),
+          decoration: BoxDecoration(
+              border: Border.all(
+                  color: controller.currencyUnresolvedYemeni ? colors.warning : colors.border,
+                  width: controller.currencyUnresolvedYemeni ? 1.6 : 1),
+              borderRadius: BorderRadius.circular(14)),
           child: Row(children: [
             Text(controller.selectedCurrency.symbol, style: const TextStyle(fontWeight: FontWeight.w800)),
             const SizedBox(width: 8),
@@ -806,6 +832,17 @@ class _PricingStockCard extends StatelessWidget {
           ]),
         ),
       ),
+      // الريال اليمني عملتان بقيمتين مختلفتين: نطلب التحديد الصريح بدل التخمين
+      if (controller.currencyUnresolvedYemeni)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            controller.currencyNeedsChoice
+                ? 'السعر بالريال اليمني — اختر قديم أم جديد.'
+                : 'هذا المنتج مسعّر بريال يمني غير محدد النوع. يُفضَّل اختيار قديم أو جديد.',
+            style: TextStyle(fontSize: 11.5, color: colors.warning, fontWeight: FontWeight.w700),
+          ),
+        ),
     ]);
 
     return _SectionCard(

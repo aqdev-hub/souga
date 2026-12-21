@@ -265,7 +265,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         const SizedBox(height: 8),
         Text(sub,
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 14, color: c.textSecondary, height: 1.6)),
+            style: TextStyle(fontSize: 15, color: authMuted(context), height: 1.6)),
       ]);
 
   Widget _bigButton(String label, VoidCallback? onTap) => AuthPrimaryButton(

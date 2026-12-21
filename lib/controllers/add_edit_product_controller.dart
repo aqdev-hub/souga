@@ -36,6 +36,8 @@ import '../repositories/product_repository.dart';
 import '../repositories/variant_repository.dart';
 import '../services/ai_assistant_service.dart';
 import '../services/ai_product_fill_service.dart';
+import '../services/hero_composite_service.dart';
+import '../services/imagekit_service.dart';
 import '../services/push_notification_service.dart';
 import '../services/seo_rebuild_service.dart';
 import '../utils/arabic_plural.dart';
@@ -402,6 +404,10 @@ class AddEditProductController extends ChangeNotifier {
   late final TextEditingController stockCtrl; // يُستخدم فقط عندما !hasVariants
 
   SougaCurrency selectedCurrency = kSougaCurrencies.first;
+  /// السعر بريال يمني لكن النوع (قديم/جديد) غير محسوم → نُنبّه البائع ليختار قبل الحفظ.
+  bool currencyNeedsChoice = false;
+  /// منتج محفوظ سابقاً بالريال اليمني غير المحدّد (YER) أو مسودة تحتاج اختياراً.
+  bool get currencyUnresolvedYemeni => currencyNeedsChoice || selectedCurrency.code == 'YER';
   List<String> images = []; // روابط مرفوعة (Legacy + تُستخدم كأساس لصور hero/item)
   bool uploadingImage = false;
 
@@ -489,6 +495,7 @@ class AddEditProductController extends ChangeNotifier {
 
   void setCurrency(SougaCurrency c) {
     selectedCurrency = c;
+    currencyNeedsChoice = false;
     notifyListeners();
   }
 
@@ -1058,9 +1065,14 @@ class AddEditProductController extends ChangeNotifier {
     if (d.condition == 'new' || d.condition == 'used') condition = d.condition!;
 
     // 3) العملة والسعر والكمية (من شرح البائع فقط — لا تخمين)
+    currencyNeedsChoice = false;
     if (d.currency != null) {
       final m = kSougaCurrencies.where((c) => c.code == d.currency);
       if (m.isNotEmpty) selectedCurrency = m.first;
+    } else if (d.yemeniAmbiguous) {
+      // ريال يمني بلا تحديد النوع: لا نخمّن — نُبرز حقل العملة ليختار البائع قديم/جديد
+      currencyNeedsChoice = true;
+      notes.add('السعر بالريال اليمني — حدّد نوعه (قديم أم جديد) من حقل العملة.');
     }
     String num2(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
     final perOption = d.pricingMode == 'perOption' && d.variantPrices.isNotEmpty;
@@ -1530,6 +1542,42 @@ class AddEditProductController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ── صورة رئيسية مركّبة (المنتج بلون + بطاقات دائرية للألوان الأخرى) ──
+  bool buildingComposite = false;
+
+  /// روابط صور الألوان المميّزة (بترتيب الإدخال).
+  List<String> get _distinctColorImages => colorImageUrls.values.where((u) => u.isNotEmpty).toSet().toList();
+
+  /// متاح عند وجود صورتين مختلفتين على الأقل لألوان المنتج.
+  bool get canBuildCompositeHero => _distinctColorImages.length >= 2;
+
+  /// يبني الصورة المركّبة ويرفعها ويجعلها رئيسية. يُعيد رسالة خطأ أو null عند النجاح.
+  /// صور الألوان الأصلية لا تُمسّ.
+  Future<String?> buildCompositeHero() async {
+    if (buildingComposite) return null;
+    final colorImgs = _distinctColorImages;
+    if (colorImgs.length < 2) return 'أضف صورتين مختلفتين على الأقل لألوان المنتج أولاً.';
+    final hero = heroUrl?.trim() ?? '';
+    final main = colorImgs.contains(hero) ? hero : colorImgs.first;
+    final others = colorImgs.where((u) => u != main).toList();
+    buildingComposite = true;
+    notifyListeners();
+    try {
+      final file = await HeroCompositeService.compose(mainUrl: main, otherUrls: others);
+      if (file == null) return 'تعذّر تنزيل الصور لتركيبها. تحقق من الاتصال وحاول مجدداً.';
+      final url = await ImageKitService.uploadImage(file, 'products');
+      try { await file.delete(); } catch (_) {}
+      if (url == null || url.isEmpty) return 'تعذّر رفع الصورة المركّبة. حاول مجدداً.';
+      setHeroUrl(url);
+      return null;
+    } catch (_) {
+      return 'حدث خطأ أثناء تركيب الصورة.';
+    } finally {
+      buildingComposite = false;
+      notifyListeners();
+    }
+  }
+
   void setHeroUrl(String url) {
     final oldHero = heroUrl;
     heroUrl = url;
@@ -1639,6 +1687,7 @@ class AddEditProductController extends ChangeNotifier {
         if (descCtrl.text.trim().isEmpty) return 'الوصف التفصيلي مطلوب';
         return null;
       case stepVariantSelection:
+        if (currencyNeedsChoice) return 'حدّد نوع الريال اليمني (قديم أم جديد) من حقل العملة';
         if (hasVariants && selectedVariantValueIds.isEmpty) {
           return 'اختر قيمة واحدة على الأقل لكل خاصية متغيّرة، أو أوقف تفعيل المتغيرات';
         }

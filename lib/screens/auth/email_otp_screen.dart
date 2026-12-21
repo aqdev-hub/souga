@@ -201,7 +201,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> with SingleTickerProvid
             const OtpHero(icon: Icons.mark_email_unread_outlined, size: 64),
                     Text('أرسلنا رمزاً من 6 خانات (أرقام وحروف) إلى',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: c.textSecondary, fontSize: 14)),
+                        style: TextStyle(color: authMuted(context), fontSize: 15)),
                     const SizedBox(height: 6),
                     Directionality(
                       textDirection: TextDirection.ltr,
@@ -307,7 +307,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> with SingleTickerProvid
                       ? 'حسابك جاهز الآن. ابدأ رحلتك في سوجا!'
                       : 'أهلاً بك يا $first، حسابك جاهز الآن.\nابدأ رحلتك في سوجا!',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 15, color: c.textSecondary, height: 1.6),
+                  style: TextStyle(fontSize: 15.5, color: authMuted(context), height: 1.6),
                 ),
               ]),
             ),

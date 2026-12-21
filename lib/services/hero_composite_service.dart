@@ -1,0 +1,115 @@
+// lib/services/hero_composite_service.dart
+//
+//  ✅ صورة رئيسية مركّبة: المنتج بحجمه الطبيعي بلون واحد + بطاقات دائرية
+//  صغيرة أسفلها لكل لون آخر (توحي للمشتري بتعدد الألوان من أول نظرة).
+//
+//  قرار تصميمي: التركيب حتمي (dart:ui) من صور البائع نفسه — لا يُولِّد
+//  الذكاء الاصطناعي صورة جديدة، حتى لا يتغيّر شكل المنتج أو لونه الحقيقي
+//  (صورة مُولَّدة مضلِّلة للمشتري وقد تخالف سياسات المتاجر). الصور الأصلية
+//  لا تُمسّ ولا تُحذف؛ تبقى صور الألوان كما هي.
+
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
+
+import 'imagekit_service.dart';
+
+class HeroCompositeService {
+  HeroCompositeService._();
+
+  static const int _size = 1080;
+  static const int maxCards = 5;
+
+  static Future<ui.Image?> _load(String url) async {
+    try {
+      final res = await http
+          .get(Uri.parse(ImageKitService.productFullUrl(url)))
+          .timeout(const Duration(seconds: 25));
+      if (res.statusCode != 200 || res.bodyBytes.isEmpty) return null;
+      final codec = await ui.instantiateImageCodec(res.bodyBytes);
+      final frame = await codec.getNextFrame();
+      return frame.image;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// يرسم [img] داخل [dst]: contain (كامل الصورة) أو cover (ملء مع قص مركزي).
+  static void _paint(ui.Canvas c, ui.Image img, ui.Rect dst, {required bool cover}) {
+    final sw = img.width.toDouble();
+    final sh = img.height.toDouble();
+    final paint = ui.Paint()..filterQuality = ui.FilterQuality.high;
+    if (cover) {
+      final scale = math.max(dst.width / sw, dst.height / sh);
+      final cw = dst.width / scale;
+      final ch = dst.height / scale;
+      final src = ui.Rect.fromLTWH((sw - cw) / 2, (sh - ch) / 2, cw, ch);
+      c.drawImageRect(img, src, dst, paint);
+    } else {
+      final scale = math.min(dst.width / sw, dst.height / sh);
+      final w = sw * scale;
+      final h = sh * scale;
+      final out = ui.Rect.fromLTWH(dst.left + (dst.width - w) / 2, dst.top + (dst.height - h) / 2, w, h);
+      c.drawImageRect(img, ui.Rect.fromLTWH(0, 0, sw, sh), out, paint);
+    }
+  }
+
+  /// يُنشئ ملف PNG مركّباً. [mainUrl] الصورة الكبيرة، و[otherUrls] تُرسم
+  /// كبطاقات دائرية (حتى [maxCards]). يُعيد null عند تعذّر تنزيل الرئيسية.
+  static Future<File?> compose({required String mainUrl, required List<String> otherUrls}) async {
+    final main = await _load(mainUrl);
+    if (main == null) return null;
+    final cards = <ui.Image>[];
+    for (final u in otherUrls.take(maxCards)) {
+      final im = await _load(u);
+      if (im != null) cards.add(im);
+    }
+    if (cards.isEmpty) return null;
+
+    final s = _size.toDouble();
+    final rec = ui.PictureRecorder();
+    final c = ui.Canvas(rec, ui.Rect.fromLTWH(0, 0, s, s));
+
+    // الخلفية + المنطقة العليا للمنتج (بحجمه الطبيعي بنسبته الأصلية)
+    c.drawRect(ui.Rect.fromLTWH(0, 0, s, s), ui.Paint()..color = const ui.Color(0xFFFFFFFF));
+    _paint(c, main, const ui.Rect.fromLTWH(40, 40, 1000, 790), cover: false);
+
+    // شريط البطاقات الدائرية
+    c.drawRect(const ui.Rect.fromLTWH(0, 850, 1080, 230), ui.Paint()..color = const ui.Color(0xFFF3F5F8));
+    final n = cards.length;
+    const d = 176.0;
+    const gap = 22.0;
+    final total = n * d + (n - 1) * gap;
+    var x = (s - total) / 2;
+    const cy = 965.0;
+    for (final im in cards) {
+      final r = ui.Rect.fromLTWH(x, cy - d / 2, d, d);
+      c.drawShadow(ui.Path()..addOval(r), const ui.Color(0xFF000000), 5, true);
+      c.drawCircle(r.center, d / 2, ui.Paint()..color = const ui.Color(0xFFFFFFFF));
+      final inner = r.deflate(7);
+      c.save();
+      c.clipPath(ui.Path()..addOval(inner));
+      _paint(c, im, inner, cover: true);
+      c.restore();
+      c.drawCircle(
+        r.center, d / 2 - 3.5,
+        ui.Paint()
+          ..style = ui.PaintingStyle.stroke
+          ..strokeWidth = 7
+          ..color = const ui.Color(0xFFFFFFFF),
+      );
+      x += d + gap;
+    }
+
+    final img = await rec.endRecording().toImage(_size, _size);
+    final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+    if (bytes == null) return null;
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/hero_composite_${DateTime.now().millisecondsSinceEpoch}.png');
+    await file.writeAsBytes(bytes.buffer.asUint8List(), flush: true);
+    return file;
+  }
+}

@@ -14,8 +14,11 @@ class SougaCurrency {
   final String symbol; // $
   final String en;     // US Dollar — للبحث بالإنجليزية
   final List<String> aliases; // أسماء/اختصارات بديلة للبحث (يمني، dollar، SR...)
+  /// عملة قديمة غير قابلة للاختيار في المنتجات الجديدة (تبقى للمنتجات الموجودة فقط).
+  final bool legacy;
 
-  const SougaCurrency(this.code, this.name, this.symbol, {this.en = '', this.aliases = const []});
+  const SougaCurrency(this.code, this.name, this.symbol,
+      {this.en = '', this.aliases = const [], this.legacy = false});
 
   String get display => '$symbol $code — $name';
 }
@@ -39,7 +42,17 @@ const List<SougaCurrency> kSougaCurrencies = [
   SougaCurrency('DZD', 'دينار جزائري', 'دج', en: 'Algerian Dinar', aliases: ['جزائري']),
   SougaCurrency('LYD', 'دينار ليبي', 'ل.د', en: 'Libyan Dinar', aliases: ['ليبي']),
   SougaCurrency('SDG', 'جنيه سوداني', 'ج.س', en: 'Sudanese Pound', aliases: ['سوداني']),
-  SougaCurrency('YER', 'ريال يمني', 'ر.ي', en: 'Yemeni Rial', aliases: ['يمني','Yemeni Riyal','YR']),
+  // ── الريال اليمني: عملتان مختلفتا القيمة (قديم / جديد) ──────────────────────────
+  // كل واحدة «عملة» مستقلة بكودها، فتتجمّع الطلبات والمدفوعات والأرصدة ورسوم الشحن
+  // وسقف الدفع عند الاستلام لكل منهما على حدة ولا تختلط (السيرفر يعامل الكود كنص معتم).
+  // الكود القديم YER يبقى كما هو للمنتجات المحفوظة سابقاً (غير محدّد النوع) ولا يظهر
+  // في الاختيار لمنتج جديد. الرمز يحمل النوع ليظهر بجوار كل سعر في التطبيق كله.
+  SougaCurrency('YERO', 'ريال يمني قديم', 'ر.ي قديم', en: 'Yemeni Rial (old)',
+      aliases: ['ريال يمني','يمني','قديم','العملة القديمة','صنعاء','Yemeni Riyal','YER','YR','old']),
+  SougaCurrency('YERN', 'ريال يمني جديد', 'ر.ي جديد', en: 'Yemeni Rial (new)',
+      aliases: ['ريال يمني','يمني','جديد','العملة الجديدة','عدن','Yemeni Riyal','YER','YR','new']),
+  SougaCurrency('YER', 'ريال يمني (غير محدد النوع)', 'ر.ي', en: 'Yemeni Rial', legacy: true,
+      aliases: ['يمني','Yemeni Riyal','YR']),
   SougaCurrency('USD', 'دولار أمريكي', '\$', en: 'US Dollar', aliases: ['dollar','دولار','امريكي','أمريكي','buck']),
   SougaCurrency('EUR', 'يورو', '€', en: 'Euro', aliases: ['اورو','أورو']),
   SougaCurrency('GBP', 'جنيه إسترليني', '£', en: 'British Pound', aliases: ['pound','sterling','استرليني','بريطاني']),
@@ -100,6 +113,30 @@ const List<SougaCurrency> kSougaCurrencies = [
   SougaCurrency('ISK', 'كرونة آيسلندية', 'kr', en: 'Icelandic Krona', aliases: ['ايسلندي']),
 ];
 
+/// العملات المتاحة للاختيار في منتج جديد (بدون القديمة غير المحدّدة).
+final List<SougaCurrency> kSelectableCurrencies =
+    List.unmodifiable(kSougaCurrencies.where((c) => !c.legacy));
+
+/// قائمة المنتقي: المتاحة + العملة المحدّدة حالياً إن كانت قديمة (منتج قديم قيد التعديل).
+List<SougaCurrency> currencyPickerItems(SougaCurrency? selected) =>
+    (selected != null && selected.legacy) ? kSougaCurrencies : kSelectableCurrencies;
+
+/// الريال اليمني بأي نوع (قديم/جديد/غير محدد).
+bool isYemeniRial(String code) => code == 'YER' || code == 'YERO' || code == 'YERN';
+
+/// الكود القياسي ISO 4217 لمحركات البحث/الحسابات الخارجية (YERO/YERN → YER).
+String isoCurrencyCode(String code) => isYemeniRial(code) ? 'YER' : code;
+
+/// للشاشات التي كانت تعرض كود العملة الخام: الريال اليمني (بأنواعه) يظهر برمزه
+/// الواضح «ر.ي قديم/جديد»، وبقية العملات تبقى كما كانت (الكود).
+String currencyDisplay(String code) {
+  if (!isYemeniRial(code)) return code;
+  for (final c in kSougaCurrencies) {
+    if (c.code == code) return c.symbol;
+  }
+  return code;
+}
+
 /// ✅ رمز العملة الصحيح للعرض.
 /// الرمز Unicode «﷼» (U+FDFC) تُظهره الخطوط العربية ككلمة «ريال» بجانب المبلغ،
 /// وهذا غير مقصود؛ فللريال السعودي نعرض «ر.س» (والمنتجات/الطلبات القديمة
@@ -111,7 +148,14 @@ String normalizeCurrencySymbol(String code, String symbol) {
       (sym.isEmpty || sym == '\uFDFC' || sym == 'RS' || sym == 'ريال')) {
     return 'ر.س';
   }
-  return sym.isEmpty ? 'RS' : sym;
+  if (sym.isEmpty) {
+    switch (code.toUpperCase()) {
+      case 'YERO': return 'ر.ي قديم';
+      case 'YERN': return 'ر.ي جديد';
+    }
+    return 'RS';
+  }
+  return sym;
 }
 
 /// ✅ تنسيق موحّد للمبالغ في كل التطبيق:

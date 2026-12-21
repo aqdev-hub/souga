@@ -50,14 +50,24 @@ class HomeFeedService {
 
   static void invalidate() => _cache.clear();
 
-  static Future<HomeFeed> _fetch(String category) async {
+  static Query _base(String category) {
     Query q = FirebaseFirestore.instance.collection('products');
     if (category.isNotEmpty) q = q.where('category', isEqualTo: category);
-    final snap = await q.orderBy('createdAt', descending: true).limit(_fetchSize).get();
+    return q.orderBy('createdAt', descending: true);
+  }
+
+  static Future<HomeFeed> _fetch(String category) async {
+    final snap = await _base(category).limit(_fetchSize).get();
+    return _build(snap);
+  }
+
+  static HomeFeed _build(QuerySnapshot snap, {bool newestOnly = false}) {
     final all = snap.docs
         .map((d) => ProductModel.fromMap(d.data() as Map<String, dynamic>, d.id))
         .toList();
-
+    if (newestOnly) {
+      return HomeFeed(newest: all.take(10).toList(), topRated: const [], popular: const [], deals: const []);
+    }
     final top = all.where((p) => p.rating > 0).toList()
       ..sort((a, b) {
         final c = b.rating.compareTo(a.rating);
@@ -72,5 +82,58 @@ class HomeFeedService {
       popular:  pop.take(8).toList(),
       deals:    all.where((p) => p.hasDiscount).take(10).toList(),
     );
+  }
+
+  // ─── تسريع الإقلاع: عرض مرحلي ───────────────────────────────────────────
+  // 1) كاش Firestore المحلي (فوري من التشغيل الثاني فصاعداً)
+  // 2) أحدث 12 منتجاً فقط من السيرفر (طلب صغير سريع) — هي نفسها الصفحة الأولى للشبكة
+  // 3) الـ 80 كاملة لاشتقاق بقية الأقسام
+  // الطلب الكبير لا يبدأ قبل انتهاء الصغير كي لا يتزاحما على الاتصال.
+  static const int firstPageSize = 12;
+  static Future<QuerySnapshot>? _quick;
+  static DateTime? _quickAt;
+
+  /// الصفحة الأولى (بلا تصنيف). يُستدعى مبكراً من main ويُعاد استخدامه.
+  static Future<QuerySnapshot> firstPage({bool force = false}) {
+    final at = _quickAt;
+    if (!force && _quick != null && at != null && DateTime.now().difference(at) < const Duration(seconds: 45)) {
+      return _quick!;
+    }
+    _quickAt = DateTime.now();
+    final f = _base('').limit(firstPageSize).get();
+    f.catchError((_) { _quick = null; return f; });
+    return _quick = f;
+  }
+
+  /// تسخين من main: صفحة أولى ثم الـ 80 بالتتابع.
+  static void prefetch() {
+    firstPage().then((_) { load(''); }).catchError((_) {});
+  }
+
+  /// نتيجة الكاش المحلي للصفحة الأولى (null إن لم يوجد).
+  static Future<QuerySnapshot?> cachedFirstPage(String category) async {
+    try {
+      final q = await _base(category).limit(firstPageSize).get(const GetOptions(source: Source.cache));
+      return q.docs.isEmpty ? null : q;
+    } catch (_) { return null; }
+  }
+
+  static Stream<HomeFeed> stream(String category, {bool force = false}) async* {
+    var shown = false;
+    if (!force) {
+      try {
+        final c = await _base(category).limit(_fetchSize).get(const GetOptions(source: Source.cache));
+        if (c.docs.isNotEmpty) { shown = true; yield _build(c); }
+      } catch (_) {}
+    }
+    final hit = _cache[category];
+    final fullReady = !force && hit != null && DateTime.now().difference(hit.at) < _ttl;
+    if (!shown && !fullReady) {
+      try {
+        final q = category.isEmpty ? await firstPage() : await _base(category).limit(firstPageSize).get();
+        if (q.docs.isNotEmpty) yield _build(q, newestOnly: true);
+      } catch (_) {}
+    }
+    yield await load(category, force: force);
   }
 }

@@ -1,0 +1,31 @@
+# REPORT_BATCH14
+
+> لم يُجرَ `flutter analyze` ولا build ولا اختبار جهاز (لا Flutter SDK هنا). المنفَّذ فعلاً: اختبارات Node `test/*_smoke.js` (كلها نجحت) + فحص توازن الأقواس لملفات Dart المعدّلة. الموقع الحي غير قابل للوصول من بيئتي.
+
+## 1) حلقة دليل الشراء (السبب الجذري)
+- `purchase_guide.dart`: `build()` كان يعيد `child` مباشرة عند عدم التفعيل و`Stack` عند التفعيل ⇒ تغيّر موضع الـ child في الشجرة فأُعيد إنشاء State لمحدّد الخيارات (فُقد الاختيار) ⇒ `_needsChoice` يعود true ⇒ الضغط يعيد الدليل (حلقة). الإصلاح: بنية `Stack` ثابتة دائماً.
+- `cart_screen.dart`: زر الدفع بعرض كامل (كان النص يُقطع «اضغط…»)؛ نص التلميح داخل `FittedBox`.
+## 2) تسريع عرض المنتجات عند الفتح
+- `home_feed_service.dart` (استعلام أول صفحة مشترك ومخزّن ~45ث + تحميل مرحلي)، `main.dart` (تهيئة متوازية + `prefetch()` تسلسلي بدل التحميل المتزاحم الذي أبطأ البدء)، `home_screen.dart`.
+## 3) شاشة الدخول
+- مسافة أكبر بين الشعار الفرعي والمنحنى الذهبي؛ رابط الخصوصية مرفوع تحت رابط التذييل؛ ألوان/أحجام نصوص أوضح لكل ثيم (`authMuted/authHint`).
+- الزخارف الذهبية: أُزيلت 4 شرائط زائدة لتطابق المرجع (الأصول `assets/images/auth/*.webp` معاد توليدها). المطابقة مع المرجع تقريبية ولم تُرَ على جهاز.
+## 4) الفهرسة (Google/Bing)
+- Bing: العنوان ≤60 حرفاً (`seoTitle`)، نصوص alt لكل الصور، عملة Schema = ISO (`YER`).
+- IndexNow: ملف `ssg/indexnow.js` + ملف المفتاح `<key>.txt` في جذر الموقع يُنشأ عند كل بناء؛ يُرسل الجديد/المعدّل/المحذوف فقط بعد نشر ناجح؛ مسار مشرف `POST /indexnow/resubmit-all`. المفتاح الافتراضي `cbc09f60e587c42c71cceb7f05865a6a` (عام بطبيعته) ويمكن تغييره بمتغير `INDEXNOW_KEY`.
+- Google لا يدعم IndexNow. خريطة الموقع: أعد إرسال `sitemap.xml` في Search Console بعد النشر (السبب الدقيق لـ«تعذّرت القراءة» غير قابل للتحقق من هنا). حصة «طلب الفهرسة» يومية ولا يمكن تجاوزها.
+## 5) الريال اليمني (قديم/جديد)
+- رمزان مستقلان `YERO` (قديم) و`YERN` (جديد) ⇒ لا تختلط الطلبات/المدفوعات/الأرصدة (السيرفر يعامل الرمز كنص). `YER` القديم يبقى للمنتجات الحالية مع تنبيه للبائع.
+- الإضافة اليدوية: منتقي العملة + منع المتابعة عند عدم التحديد. Gemini: لا يختار النوع إلا بدليل صريح وإلا `currency=null` + `yemeniAmbiguous` ⇒ يُلوَّن الحقل ويُطلب الاختيار.
+- يلزم ضبط `shippingFee` و`codMaxAmount` للرمزين الجديدين في إعدادات الطلبات إن كنتم تستخدمونهما (الافتراضي: بلا رسوم/بلا سقف).
+- لا يوجد تحويل بين القديم والجديد (لم يُطلب).
+## 6) صورة رئيسية مركّبة للألوان (جديد)
+- Gemini هنا للتحليل النصي/البصري ولا يولّد صوراً؛ ولتوليد صورة جديدة مخاطرة بتغيير لون/شكل المنتج (تضليل للمشتري)، لذلك التركيب حتمي من صور البائع: `services/hero_composite_service.dart` (dart:ui) — المنتج بنسبته الأصلية بلون واحد + بطاقات دائرية حتى 5 للألوان الأخرى.
+- زر «إنشاء صورة رئيسية تُظهر الألوان» في خطوة المعلومات الأساسية يظهر عند وجود صورتي لونين مختلفتين؛ الصور الأصلية لا تُمس. بعد «تعبئة بالذكاء الاصطناعي» أضف صور الألوان ثم اضغط الزر.
+- غير مختبر على جهاز.
+
+## الملفات
+جديد: `lib/services/hero_composite_service.dart`، `souga-server/ssg/indexnow.js`، `souga-server/test/indexnow_smoke.js`
+معدّل (Flutter): add_edit_product_controller, main, admin_payments_screen, email_otp_screen, forgot_password_screen, login_screen, cart_screen, home_screen, payment_proof_screen, ai_product_fill_sheet, product_form_stepper_screen, seller_earnings_screen, privacy_policy_link, ai_product_fill_service, home_feed_service, marketing_service, currencies, currency_search, auth_shell, product_form_widgets, purchase_guide + 4 أصول webp
+معدّل (سيرفر): product_page.js, product_autofill.js, index.js, ssg/generate.js, ssg/deploy.js, ssg/templates.js, test/product_autofill_smoke.js
+محذوف: لا شيء.

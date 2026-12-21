@@ -273,7 +273,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, color: colors.textPrimary)),
             const SizedBox(height: 4),
             Text('سجّل دخولك لمتابعة طلباتك والتسوق',
-                style: TextStyle(fontSize: 14, color: colors.textSecondary)),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: authMuted(context))),
             const SizedBox(height: 22),
 
             TextFormField(

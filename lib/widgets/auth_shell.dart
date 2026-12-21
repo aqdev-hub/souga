@@ -171,7 +171,7 @@ class _AuthShellState extends State<AuthShell> {
                               if (widget.footer != null)
                                 Positioned(left: 0, right: 0, top: 0, child: widget.footer!),
                               if (widget.bottomNote != null)
-                                Positioned(left: 0, right: 0, bottom: mq.padding.bottom + 4, child: Center(child: widget.bottomNote!)),
+                                Positioned(left: 0, right: 0, top: linkH - 6, child: Center(child: widget.bottomNote!)),
                             ]),
                           )
                         else ...[
@@ -190,6 +190,12 @@ class _AuthShellState extends State<AuthShell> {
     );
   }
 }
+
+/// ألوان نصوص شاشات الدخول: أوضح من textSecondary العام (لا تبدو باهتة على البطاقة)
+Color authMuted(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark ? const Color(0xFFD6D6E0) : const Color(0xFF2B4863);
+Color authHint(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark ? const Color(0xFFA9A9B8) : const Color(0xFF5B7893);
 
 class _Enter extends StatelessWidget {
   final Widget child;
@@ -355,7 +361,7 @@ class _AuthHeader extends StatelessWidget {
           ),
           // الخط الذهبي المنحني (إلزامي تحت العبارة)
           Positioned(
-            top: 486 * s, left: 0, right: 0,
+            top: 503 * s, left: 0, right: 0,
             child: Center(
               child: AuthGoldUnderline(width: 240 * s, dark: dark),
             ),
@@ -402,9 +408,9 @@ class AuthTheme extends StatelessWidget {
           fillColor: fill,
           isDense: false,
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
-          labelStyle: TextStyle(color: c.textSecondary, fontSize: 15),
+          labelStyle: TextStyle(color: authHint(context), fontSize: 15.5),
           floatingLabelStyle: TextStyle(color: c.primary, fontWeight: FontWeight.w700),
-          hintStyle: TextStyle(color: c.textHint),
+          hintStyle: TextStyle(color: authHint(context), fontSize: 15.5),
           prefixIconColor: WidgetStateColor.resolveWith(
               (s) => s.contains(WidgetState.focused) ? c.primary : c.textSecondary),
           suffixIconColor: c.textSecondary,
@@ -616,7 +622,7 @@ class AuthOrDivider extends StatelessWidget {
       Expanded(child: Divider(color: c.border, thickness: 1)),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Text(text, style: TextStyle(color: c.textSecondary, fontSize: 14, fontWeight: FontWeight.w600)),
+        child: Text(text, style: TextStyle(color: authMuted(context), fontSize: 15, fontWeight: FontWeight.w700)),
       ),
       Expanded(child: Divider(color: c.border)),
     ]);
@@ -646,14 +652,14 @@ class AuthFooterLink extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
       child: Row(children: [
         line(),
-        Text(question, style: TextStyle(color: c.textPrimary, fontSize: 14.5)),
+        Text(question, style: TextStyle(color: _isDark(context) ? const Color(0xFFF2F2F6) : const Color(0xFF0A2540), fontSize: 15.5, fontWeight: FontWeight.w600)),
         const SizedBox(width: 4),
         GestureDetector(
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
             child: Text(action,
-                style: TextStyle(color: _isDark(context) ? c.primaryLight : const Color(0xFF07518A), fontSize: 15, fontWeight: FontWeight.w900)),
+                style: TextStyle(color: _isDark(context) ? c.primaryLight : const Color(0xFF07518A), fontSize: 16.5, fontWeight: FontWeight.w900)),
           ),
         ),
         line(),

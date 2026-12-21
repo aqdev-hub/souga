@@ -36,16 +36,22 @@ class PrivacyConsentNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final base = onArt ? Colors.white.withValues(alpha: 0.92) : colors.textSecondary;
-    final link = onArt ? const Color(0xFFFFE3A3) : colors.primary;
-    final shadow = onArt ? const [Shadow(color: Color(0x99000000), blurRadius: 4)] : null;
+    // ألوان تتبع الثيم: داكن → نص أبيض ورابط ذهبي فاتح، فاتح → كحلي ورابط أزرق غامق
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final base = onArt
+        ? (dark ? const Color(0xFFF4F4F8) : const Color(0xFF0A2540))
+        : colors.textSecondary;
+    final link = onArt
+        ? (dark ? const Color(0xFFFFD98A) : const Color(0xFF07518A))
+        : colors.primary;
+    final shadow = onArt && dark ? const [Shadow(color: Color(0x99000000), blurRadius: 4)] : null;
     return InkWell(
       onTap: () => PrivacyPolicy.open(context),
       borderRadius: BorderRadius.circular(8),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
         child: Text.rich(
-          TextSpan(style: TextStyle(fontSize: 11.5, color: base, shadows: shadow), children: [
+          TextSpan(style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: base, shadows: shadow), children: [
             const TextSpan(text: 'بمتابعتك فإنك توافق على '),
             TextSpan(
               text: 'سياسة الخصوصية',

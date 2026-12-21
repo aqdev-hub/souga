@@ -92,7 +92,7 @@ class _AiFillSheetState extends State<_AiFillSheet> {
         hint: _hint.text.trim(),
         categories: widget.controller.aiCategoryOptions(),
         roots: widget.controller.aiRootOptions(),
-        currencies: [for (final c in kSougaCurrencies) c.code],
+        currencies: [for (final c in kSelectableCurrencies) c.code],
       );
       if (!mounted) return;
       final draft = r.draft;

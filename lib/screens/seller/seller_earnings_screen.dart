@@ -6,6 +6,7 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import '../../utils/currencies.dart' show currencyDisplay;
 import 'package:provider/provider.dart';
 
 import '../../providers/auth_provider.dart';
@@ -71,7 +72,7 @@ class SellerEarningsScreen extends StatelessWidget {
                   return Column(children: codes.map((c) {
                     final b = Map<String, dynamic>.from((bal[c] as Map?) ?? {});
                     double n(String k) => (b[k] as num?)?.toDouble() ?? 0;
-                    final s = sym[c] ?? c;
+                    final s = sym[c] ?? currencyDisplay(c);
                     Widget row(String label, double v, {Color? color, bool big = false}) => Padding(
                           padding: const EdgeInsets.symmetric(vertical: 3),
                           child: Row(children: [

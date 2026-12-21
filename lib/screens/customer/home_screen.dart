@@ -84,12 +84,14 @@ class _HomeScreenState extends State<HomeScreen> {
     final cat = _selectedCategory;
     if (mounted) setState(() { _feedError = false; });
     try {
-      final feed = await HomeFeedService.load(cat, force: force);
-      if (!mounted || cat != _selectedCategory) return; // تغيّر التصنيف أثناء التحميل
-      setState(() { _feed = feed; });
+      // عرض مرحلي: كاش محلي → أحدث 12 → التغذية الكاملة (انظر HomeFeedService.stream)
+      await for (final feed in HomeFeedService.stream(cat, force: force)) {
+        if (!mounted || cat != _selectedCategory) return; // تغيّر التصنيف أثناء التحميل
+        setState(() { _feed = feed; });
+      }
     } catch (_) {
       if (!mounted || cat != _selectedCategory) return;
-      setState(() { _feedError = true; });
+      if (_feed == null) setState(() { _feedError = true; });
     }
   }
 
@@ -103,6 +105,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _refresh() async {
+    HomeFeedService.firstPage(force: true); // الشبكة تعيد استخدام هذا الطلب الطازج
     setState(() => _refreshTick++);
     await _loadFeed(force: true);
   }
@@ -820,26 +823,38 @@ class _PaginatedProductsGridState extends State<_PaginatedProductsGrid> {
       if (widget.category.isNotEmpty) { q = q.where('category', isEqualTo: widget.category); }
       q = q.orderBy('createdAt', descending: true).limit(_pageSize);
       if (_lastDoc != null) { q = q.startAfterDocument(_lastDoc!); }
-      final snap = await q.get();
+      final isFirst = _lastDoc == null && _products.isEmpty;
+      // ✅ الصفحة الأولى: كاش محلي فوراً (إن وُجد) ثم السيرفر يستبدلها
+      if (isFirst) {
+        final c = await HomeFeedService.cachedFirstPage(widget.category);
+        if (c != null && mounted && _products.isEmpty) {
+          setState(() { _products.addAll(_sorted(c)); });
+        }
+      }
+      // وإن كانت بلا تصنيف نعيد استخدام الطلب المسخَّن من main (نفس الاستعلام تماماً)
+      final snap = (isFirst && widget.category.isEmpty && _pageSize == HomeFeedService.firstPageSize)
+          ? await HomeFeedService.firstPage()
+          : await q.get();
+      if (isFirst) _products.clear();
       if (snap.docs.isNotEmpty) { _lastDoc = snap.docs.last; }
       _hasMore = snap.docs.length == _pageSize;
-      // نسبة الظهور: داخل كل صفحة محمَّلة نرتّب تنازلياً بـ displayWeight مع
-      // الحفاظ على ترتيب الأحدث بين المتساوين (sort مستقر عبر الفهرس الأصلي).
-      // لا نستخدم orderBy('displayWeight') في Firestore لأن المنتجات القديمة بلا
-      // الحقل كانت ستُستبعد من الاستعلام. التأثير على مستوى الصفحة (12 منتجاً).
-      final page = snap.docs
-          .map((d) => ProductModel.fromMap(d.data() as Map<String, dynamic>, d.id))
-          .toList();
-      final idx = <String, int>{for (var i = 0; i < page.length; i++) page[i].id: i};
-      page.sort((a, b) {
-        final c = b.displayWeight.compareTo(a.displayWeight);
-        return c != 0 ? c : idx[a.id]!.compareTo(idx[b.id]!);
-      });
-      _products.addAll(page);
+      _products.addAll(_sorted(snap));
     } catch (_) {
       _error = true;
     }
     if (mounted) setState(() { _loading = false; _first = false; });
+  }
+
+  List<ProductModel> _sorted(QuerySnapshot snap) {
+    final page = snap.docs
+        .map((d) => ProductModel.fromMap(d.data() as Map<String, dynamic>, d.id))
+        .toList();
+    final idx = <String, int>{for (var i = 0; i < page.length; i++) page[i].id: i};
+    page.sort((a, b) {
+      final c = b.displayWeight.compareTo(a.displayWeight);
+      return c != 0 ? c : idx[a.id]!.compareTo(idx[b.id]!);
+    });
+    return page;
   }
 
   @override

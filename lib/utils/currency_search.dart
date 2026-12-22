@@ -6,9 +6,9 @@
 import 'currencies.dart';
 import 'smart_search.dart';
 
-List<SougaCurrency> searchCurrencies(String query, {List<SougaCurrency> source = kSelectableCurrencies}) {
+List<SougaCurrency> searchCurrencies(String query, {List<SougaCurrency>? source}) {
   return smartSearch<SougaCurrency>(
-    source,
+    source ?? kSelectableCurrencies,
     query,
     fields: (c) => [c.name, c.en, c.code, c.symbol, ...c.aliases],
     exact: (c) => [c.code, c.symbol],

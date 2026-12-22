@@ -69,7 +69,6 @@ class _AuthShellState extends State<AuthShell> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     final dark = _isDark(context);
     final mq = MediaQuery.of(context);
 
@@ -305,7 +304,6 @@ class _AuthHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     final top = MediaQuery.of(context).padding.top;
     final artH = compact ? height + 60 * s : kHeaderArtH * s;
     // compact: العنوان على صف سهم الرجوع (مركزه top+28)

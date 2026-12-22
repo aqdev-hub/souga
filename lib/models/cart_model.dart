@@ -35,6 +35,10 @@ class CartItem {
   /// يتأثر عرض عنصر في السلة بأي تعديل/حذف لاحق على تعريف الخاصية نفسها.
   final Map<String, String>? variantOptionValues;
 
+  /// السعر قبل الخصم وقت الإضافة — للعرض (شطب) فقط، ولا يدخل في أي حساب.
+  /// null = لا خصم (وكل عنصر قديم محفوظ يُقرأ هكذا).
+  final double? originalPrice;
+
   CartItem({
     required this.productId,
     required this.name,
@@ -47,9 +51,12 @@ class CartItem {
     this.currencyCode   = 'SAR',
     this.variantId,
     this.variantOptionValues,
+    this.originalPrice,
   });
 
   double get total => price * quantity;
+
+  bool get hasDiscount => originalPrice != null && originalPrice! > price;
 
   /// هل هذا السطر يخص منتجاً بمتغيرات؟ (تسهيل قراءة بدل `variantId != null` مباشرة)
   bool get hasVariant => variantId != null;
@@ -72,6 +79,7 @@ class CartItem {
       variantOptionValues: map['variantOptionValues'] != null
           ? Map<String, String>.from(map['variantOptionValues'] as Map)
           : null,
+      originalPrice: (map['originalPrice'] is num) ? (map['originalPrice'] as num).toDouble() : null,
     );
   }
 
@@ -88,6 +96,7 @@ class CartItem {
       'currencyCode':   currencyCode,
       if (variantId != null) 'variantId': variantId,
       if (variantOptionValues != null) 'variantOptionValues': variantOptionValues,
+      if (originalPrice != null) 'originalPrice': originalPrice,
     };
   }
 }

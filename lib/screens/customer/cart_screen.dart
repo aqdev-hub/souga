@@ -82,8 +82,15 @@ class CartScreen extends StatelessWidget {
                           ),
                         ],
                         const SizedBox(height: 4),
-                        Text('${formatMoney(item.price)} ${item.currencySymbol}',
-                            style: TextStyle(color: colors.primary, fontWeight: FontWeight.bold)),
+                        Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+                          Text('${formatMoney(item.price)} ${item.currencySymbol}',
+                              style: TextStyle(color: colors.primary, fontWeight: FontWeight.bold)),
+                          if (item.hasDiscount)
+                            Text('${formatMoney(item.originalPrice!)} ${item.currencySymbol}',
+                                style: TextStyle(
+                                    fontSize: 12, color: colors.textHint,
+                                    decoration: TextDecoration.lineThrough)),
+                        ]),
                         const SizedBox(height: 8),
                         Row(children: [
                           Container(

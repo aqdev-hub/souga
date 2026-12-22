@@ -60,8 +60,13 @@ class SellerDashboardScreen extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(child: _SellerStatCard(
               title: 'طلبات جديدة', icon: Icons.fiber_new_outlined, color: colors.warning,
+              // ✅ يطابق تبويب «الجديدة» تماماً: pending ما عدا ما ينتظر دفع المشتري
+              // (unpaid/awaiting_verification) — الفلترة على العميل لتفادي فهرس مركّب جديد.
               future: fs.collection('orders').where('sellerId', isEqualTo: user.uid)
-                  .where('status', isEqualTo: 'pending').count().get().then((s) => s.count ?? 0),
+                  .where('status', isEqualTo: 'pending').limit(500).get().then((s) => s.docs.where((d) {
+                        final ps = (d.data()['paymentStatus'] ?? '').toString();
+                        return ps != 'unpaid' && ps != 'awaiting_verification';
+                      }).length),
               onTap: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const SellerOrdersScreen(filterStatus: 'pending'))),
             )),

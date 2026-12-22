@@ -28,6 +28,9 @@ class ProductModel {
   // dealEndsAt: نهاية عرض "صفقة اليوم" (لعرض عدّاد تنازلي في قسم العروض).
   final double? originalPrice;
   final DateTime? dealEndsAt;
+  /// رسوم شحن هذا المنتج (بعملة المنتج). null = لم يحدّدها البائع (منتج قديم)
+  /// فيُطبَّق الرسم الافتراضي للعملة من إعدادات الطلبات. 0 = شحن مجاني.
+  final double? shippingFee;
   // ✅ جديد — مطابقة تصميم Stepper المعتمد (نسخة طبق الأصل من التصميم
   // المرجعي المعتمد من عبدالقدوس): حقلان إضافيان اختياريان بقيمة افتراضية
   // آمنة — أي منتج قديم بلا هذين الحقلين يُقرأ بلا أي مشكلة.
@@ -114,6 +117,7 @@ class ProductModel {
     required this.createdAt,
     this.originalPrice,
     this.dealEndsAt,
+    this.shippingFee,
     this.shortDescription = '',
     this.condition = 'new',
     this.customSubcategory = '',
@@ -159,6 +163,7 @@ class ProductModel {
           (map['currencyCode'] ?? 'SAR').toString(), (map['currencySymbol'] ?? 'RS').toString()),
       createdAt: createdAt,
       originalPrice: map['originalPrice'] != null ? (map['originalPrice'] as num).toDouble() : null,
+      shippingFee: (map['shippingFee'] is num && (map['shippingFee'] as num) >= 0) ? (map['shippingFee'] as num).toDouble() : null,
       dealEndsAt: map['dealEndsAt'] is Timestamp ? (map['dealEndsAt'] as Timestamp).toDate() : null,
       shortDescription: (map['shortDescription'] ?? '').toString(),
       condition: (map['condition'] ?? 'new').toString(),
@@ -209,6 +214,7 @@ class ProductModel {
       'createdAt': createdAt,
       if (originalPrice != null) 'originalPrice': originalPrice,
       if (dealEndsAt != null) 'dealEndsAt': dealEndsAt,
+      if (shippingFee != null) 'shippingFee': shippingFee,
       if (shortDescription.isNotEmpty) 'shortDescription': shortDescription,
       'condition': condition,
       if (customSubcategory.isNotEmpty) 'customSubcategory': customSubcategory,

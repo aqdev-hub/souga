@@ -401,6 +401,7 @@ class AddEditProductController extends ChangeNotifier {
   late final TextEditingController descCtrl;
   late final TextEditingController priceCtrl;
   late final TextEditingController originalPriceCtrl;
+  late final TextEditingController shippingFeeCtrl; // رسوم شحن المنتج (فارغ = الرسم الافتراضي للعملة)
   late final TextEditingController stockCtrl; // يُستخدم فقط عندما !hasVariants
 
   SougaCurrency selectedCurrency = kSougaCurrencies.first;
@@ -479,6 +480,9 @@ class AddEditProductController extends ChangeNotifier {
     priceCtrl = TextEditingController(text: p != null ? p.price.toString() : '');
     originalPriceCtrl = TextEditingController(
       text: p?.originalPrice != null ? p!.originalPrice.toString() : '',
+    );
+    shippingFeeCtrl = TextEditingController(
+      text: p?.shippingFee != null ? (p!.shippingFee! == p.shippingFee!.roundToDouble() ? p.shippingFee!.toInt().toString() : p.shippingFee.toString()) : '',
     );
     stockCtrl = TextEditingController(text: p != null ? p.stock.toString() : '');
     unifiedPriceCtrl = TextEditingController();
@@ -1726,6 +1730,14 @@ class AddEditProductController extends ChangeNotifier {
   bool saving = false;
   String? saveError;
 
+  /// رسوم الشحن: فارغ = null (الافتراضي)، رقم صالح ≥ 0 يُحفظ، وغير ذلك يُتجاهل.
+  double? _parsedShippingFee() {
+    final t = shippingFeeCtrl.text.trim();
+    if (t.isEmpty) return null;
+    final v = double.tryParse(t);
+    return (v != null && v >= 0) ? v : null;
+  }
+
   List<String> _imagesHeroFirst() {
     final hero = heroUrl?.trim() ?? '';
     if (hero.isEmpty) return List.of(images);
@@ -1860,6 +1872,7 @@ class AddEditProductController extends ChangeNotifier {
         currencySymbol: selectedCurrency.symbol,
         createdAt: existingProduct?.createdAt ?? DateTime.now(),
         originalPrice: (rawOriginal != null && rawOriginal > price) ? rawOriginal : null,
+        shippingFee: _parsedShippingFee(),
         categoryId: category.category.id,
         attributes: {
           for (final e in attributeValues.entries)
@@ -1941,6 +1954,7 @@ class AddEditProductController extends ChangeNotifier {
         'description': descCtrl.text.trim(),
         'price': priceCtrl.text.trim(),
         'originalPrice': originalPriceCtrl.text.trim(),
+        'shippingFee': shippingFeeCtrl.text.trim(),
         'stock': stockCtrl.text.trim(),
         'condition': condition,
         'currency': selectedCurrency.code,
@@ -1965,6 +1979,7 @@ class AddEditProductController extends ChangeNotifier {
     descCtrl.text = str('description');
     priceCtrl.text = str('price');
     originalPriceCtrl.text = str('originalPrice');
+    shippingFeeCtrl.text = str('shippingFee');
     stockCtrl.text = str('stock');
     videoUrlCtrl.text = str('videoUrl');
     final cond = str('condition');
@@ -2002,6 +2017,7 @@ class AddEditProductController extends ChangeNotifier {
     descCtrl.dispose();
     priceCtrl.dispose();
     originalPriceCtrl.dispose();
+    shippingFeeCtrl.dispose();
     stockCtrl.dispose();
     unifiedPriceCtrl.dispose();
     unifiedOriginalCtrl.dispose();

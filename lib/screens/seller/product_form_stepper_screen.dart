@@ -850,6 +850,27 @@ class _PricingStockCard extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         currencyField,
         const SizedBox(height: 16),
+        Text('رسوم الشحن لهذا المنتج (${controller.selectedCurrency.symbol})',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colors.textPrimary)),
+        const SizedBox(height: 6),
+        TextField(
+          controller: controller.shippingFeeCtrl,
+          keyboardType: TextInputType.number,
+          inputFormatters: kIntegerOnlyFormatters,
+          textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(
+            isDense: true,
+            hintText: 'اتركه فارغاً لاستخدام رسم المنصة الافتراضي، أو 0 لشحن مجاني',
+            hintMaxLines: 2,
+          ),
+        ),
+        NumberWordsHint(controller: controller.shippingFeeCtrl),
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text('يُحسب مرة واحدة لكل منتج في الطلب (لا يُضرب في الكمية). حدّده حسب حجم البضاعة.',
+              style: TextStyle(fontSize: 11.5, color: colors.textSecondary)),
+        ),
+        const SizedBox(height: 16),
         if (!hasVariants) ...[
           _requiredLabel(context, 'السعر'),
           const SizedBox(height: 6),

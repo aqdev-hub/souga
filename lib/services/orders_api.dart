@@ -12,6 +12,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../models/cart_model.dart';
 import 'api_client.dart';
 
 class OrdersApiResult {
@@ -271,6 +272,8 @@ class OrdersConfig {
   final int protectionDays;
   final int codMaxSellers;
   final Map<String, double> shippingFee;
+  /// سقف الدفع عند الاستلام لكل عملة؛ المفتاح '*' = لباقي العملات. فارغ = بلا سقف.
+  final Map<String, double> codMaxAmount;
   final String hasabName;
   final String hasabNumber;
   final String hasabNote;
@@ -282,6 +285,7 @@ class OrdersConfig {
     this.protectionDays = 3,
     this.codMaxSellers = 3,
     this.shippingFee = const {},
+    this.codMaxAmount = const {},
     this.hasabName = '',
     this.hasabNumber = '',
     this.hasabNote = '',
@@ -289,6 +293,30 @@ class OrdersConfig {
 
   /// هل بيانات حساب حاسب مضبوطة؟ (بدونها لا نعرض الخيار للمشتري)
   bool get hasabReady => hasabEnabled && hasabNumber.trim().isNotEmpty;
+
+  /// سقف COD لعملة (null = بلا سقف). نفس منطق السيرفر: المفتاح الخاص ثم '*'.
+  double? codCapFor(String code) {
+    final v = codMaxAmount[code] ?? codMaxAmount['*'];
+    return (v != null && v > 0) ? v : null;
+  }
+
+  /// رسوم الشحن (تقدير للعرض؛ السيرفر هو الحَكَم) لسطور بائع واحد بعملة واحدة:
+  /// مجموع رسوم المنتجات المميّزة التي حدّد بائعها رسماً، + الرسم الافتراضي للعملة
+  /// مرة واحدة إن وُجد منتج بلا رسم محدد (منتجات قديمة) — مطابق لحساب السيرفر.
+  double shippingForGroup(List<CartItem> items, String code) {
+    final perProduct = <String, double>{};
+    var anyDefault = false;
+    for (final i in items) {
+      final f = i.shippingFee;
+      if (f == null) {
+        anyDefault = true;
+      } else {
+        perProduct[i.productId] = f;
+      }
+    }
+    final sum = perProduct.values.fold<double>(0, (a, b) => a + b);
+    return sum + (anyDefault ? (shippingFee[code] ?? 0) : 0);
+  }
 
   static OrdersConfig? _cache;
   static DateTime _cacheAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -309,6 +337,10 @@ class OrdersConfig {
       (m['shippingFee'] as Map? ?? {}).forEach((k, v) {
         if (v is num) fee[k.toString()] = v.toDouble();
       });
+      final cap = <String, double>{};
+      (m['codMaxAmount'] as Map? ?? {}).forEach((k, v) {
+        if (v is num) cap[k.toString()] = v.toDouble();
+      });
       _cache = OrdersConfig(
         codEnabled: methods['cash_on_delivery'] != false,
         hasabEnabled: methods['hasab'] != false,
@@ -316,6 +348,7 @@ class OrdersConfig {
         protectionDays: (m['protectionDays'] as num?)?.toInt() ?? 3,
         codMaxSellers: (m['codMaxSellers'] as num?)?.toInt() ?? 3,
         shippingFee: fee,
+        codMaxAmount: cap,
         hasabName: (acc['name'] ?? '').toString(),
         hasabNumber: (acc['number'] ?? '').toString(),
         hasabNote: (acc['note'] ?? '').toString(),

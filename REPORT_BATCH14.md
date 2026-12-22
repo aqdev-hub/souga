@@ -29,3 +29,9 @@
 معدّل (Flutter): add_edit_product_controller, main, admin_payments_screen, email_otp_screen, forgot_password_screen, login_screen, cart_screen, home_screen, payment_proof_screen, ai_product_fill_sheet, product_form_stepper_screen, seller_earnings_screen, privacy_policy_link, ai_product_fill_service, home_feed_service, marketing_service, currencies, currency_search, auth_shell, product_form_widgets, purchase_guide + 4 أصول webp
 معدّل (سيرفر): product_page.js, product_autofill.js, index.js, ssg/generate.js, ssg/deploy.js, ssg/templates.js, test/product_autofill_smoke.js
 محذوف: لا شيء.
+
+## ملحق: رسوم شحن لكل منتج + سقف COD + إصلاحات لاحقة
+- حقل جديد اختياري `shippingFee` في المنتج (بعملته): يحدّده البائع في خطوة «السعر والمخزون». الحساب (سيرفر `orders.js` هو الحَكَم): لكل بائع+عملة = مجموع رسوم المنتجات المميّزة (مرة لكل منتج، لا يُضرب في الكمية)؛ المنتج بلا حقل (قديم) يأخذ رسم العملة الافتراضي `shippingFee[code]` مرة واحدة؛ 0 = شحن مجاني صريح.
+- سقف الدفع عند الاستلام `codMaxAmount[code]`، والمفتاح `"*"` لباقي العملات؛ يشمل الشحن ويُطبَّق لكل بائع+عملة. الواجهة تعطّل COD مع رسالة عند تجاوزه؛ حاسب غير متأثر.
+- الملفات: models/product_model, models/cart_model, providers/cart_provider, services/orders_api, controllers/add_edit_product_controller, screens/seller/product_form_stepper_screen, screens/customer/checkout_screen؛ سيرفر: orders.js, test/shipping_smoke.js.
+- شطب originalPrice في السلة، وعدّاد «طلبات جديدة» يطابق التبويب (seller_dashboard_screen). إصلاح تحذيرات analyze.

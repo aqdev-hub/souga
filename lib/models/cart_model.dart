@@ -39,6 +39,10 @@ class CartItem {
   /// null = لا خصم (وكل عنصر قديم محفوظ يُقرأ هكذا).
   final double? originalPrice;
 
+  /// رسوم شحن المنتج وقت الإضافة (تقدير للعرض فقط — السيرفر هو الحَكَم عند الطلب).
+  /// null = الرسم الافتراضي للعملة.
+  final double? shippingFee;
+
   CartItem({
     required this.productId,
     required this.name,
@@ -52,6 +56,7 @@ class CartItem {
     this.variantId,
     this.variantOptionValues,
     this.originalPrice,
+    this.shippingFee,
   });
 
   double get total => price * quantity;
@@ -79,6 +84,7 @@ class CartItem {
       variantOptionValues: map['variantOptionValues'] != null
           ? Map<String, String>.from(map['variantOptionValues'] as Map)
           : null,
+      shippingFee: (map['shippingFee'] is num && (map['shippingFee'] as num) >= 0) ? (map['shippingFee'] as num).toDouble() : null,
       originalPrice: (map['originalPrice'] is num) ? (map['originalPrice'] as num).toDouble() : null,
     );
   }
@@ -97,6 +103,7 @@ class CartItem {
       if (variantId != null) 'variantId': variantId,
       if (variantOptionValues != null) 'variantOptionValues': variantOptionValues,
       if (originalPrice != null) 'originalPrice': originalPrice,
+      if (shippingFee != null) 'shippingFee': shippingFee,
     };
   }
 }

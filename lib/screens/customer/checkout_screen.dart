@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../models/cart_model.dart';
 import '../../models/order_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/cart_provider.dart';
@@ -226,7 +227,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       cart.items.map((i) => i.sellerId).toSet().length;
 
   bool _codAllowed(CartProvider cart) =>
-      _config.codEnabled && _sellerCount(cart) <= _config.codMaxSellers;
+      _config.codEnabled && _sellerCount(cart) <= _config.codMaxSellers && _codCapExceeded(cart) == null;
 
   Future<void> _confirmOrder() async {
     if (!_formKey.currentState!.validate()) return;
@@ -362,6 +363,31 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
+  /// رسوم الشحن لعملة: تُحسب لكل بائع على حدة (مجموع رسوم منتجاته).
+  double _feeFor(String code, List<CartItem> items) {
+    final bySeller = <String, List<CartItem>>{};
+    for (final i in items) {
+      bySeller.putIfAbsent(i.sellerId, () => []).add(i);
+    }
+    return bySeller.values.fold<double>(0, (a, g) => a + _config.shippingForGroup(g, code));
+  }
+
+  /// أول عملة يتجاوز إجماليها (مع الشحن) سقف الدفع عند الاستلام، أو null.
+  ({String code, String symbol, double cap})? _codCapExceeded(CartProvider cart) {
+    final bySellerCur = <String, List<CartItem>>{};
+    for (final i in cart.items) {
+      bySellerCur.putIfAbsent('${i.sellerId}|${i.currencyCode}', () => []).add(i);
+    }
+    for (final g in bySellerCur.values) {
+      final code = g.first.currencyCode;
+      final cap = _config.codCapFor(code);
+      if (cap == null) continue;
+      final total = g.fold<double>(0, (a, i) => a + i.total) + _config.shippingForGroup(g, code);
+      if (total > cap) return (code: code, symbol: g.first.currencySymbol, cap: cap);
+    }
+    return null;
+  }
+
   /// المجموع لكل عملة، مع رسوم الشحن (تُحتسب لكل بائع داخل العملة) إن ضُبطت.
   List<Widget> _totalsRows(CartProvider cart, SougaColors colors) {
     final byCode = <String, List<dynamic>>{};
@@ -374,7 +400,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       final subtotal =
           e.value.fold<double>(0, (a, i) => a + (i.total as double));
       final sellers = e.value.map((i) => i.sellerId).toSet().length;
-      final fee = (_config.shippingFee[e.key] ?? 0) * sellers;
+      final fee = _feeFor(e.key, e.value.cast<CartItem>());
       Widget line(String label, String value, {bool bold = false}) => Padding(
             padding: const EdgeInsets.only(bottom: 6),
             child: Row(children: [
@@ -549,7 +575,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   ? 'غير متاح حالياً'
                   : (_sellerCount(cart) > _config.codMaxSellers
                       ? 'متاح لحد أقصى ${_config.codMaxSellers} بائعين في الطلب — اختر حاسب أو قسّم طلبك'
-                      : 'ادفع نقداً عند وصول طلبك. أعطِ البائع رمز التسليم بعد التحقق من طلبك.'),
+                      : (_codCapExceeded(cart) != null
+                          ? 'الدفع عند الاستلام متاح لطلبات حتى ${OrderUi.money(_codCapExceeded(cart)!.cap, _codCapExceeded(cart)!.symbol)} لكل بائع — اختر حاسب أو قسّم طلبك'
+                          : 'ادفع نقداً عند وصول طلبك. أعطِ البائع رمز التسليم بعد التحقق من طلبك.')),
               enabled: _codAllowed(cart),
             ),
             _methodTile(

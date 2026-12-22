@@ -139,6 +139,7 @@ class CartProvider extends ChangeNotifier {
         currencyCode:   product.currencyCode,
         variantId:            variantId,
         variantOptionValues:  variantOptionValues,
+        shippingFee: product.shippingFee,
         // شطب السعر القديم فقط عند البيع بسعر المنتج الأساسي (سعر تركيبة مختلف
         // لا يُقارَن بسعر المنتج الأصلي حتى لا يُضلِّل).
         originalPrice: (unitPriceOverride == null || unitPriceOverride == product.price) &&

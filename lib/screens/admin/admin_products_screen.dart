@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import '../../models/product_model.dart';
 import '../../services/imagekit_service.dart';
 import '../../services/marketing_service.dart';
+import '../../services/orders_api.dart' show OrdersApi;
 import '../../services/push_notification_service.dart';
 import '../../services/seo_rebuild_service.dart';
 import '../../services/share_options_sheet.dart'
@@ -78,11 +79,65 @@ class _AdminProductsScreenState extends State<AdminProductsScreen> {
   @override
   void dispose() { _searchCtrl.dispose(); super.dispose(); }
 
+  /// ترحيل واحد: كل منتج عملته «ريال يمني (غير محدد)» YER ← «ريال يمني جديد» YERN.
+  /// تجربة جافة أولاً تعرض العدد، ثم تنفيذ بعد التأكيد. لا يمسّ العملات الأخرى ولا الطلبات القديمة.
+  Future<void> _migrateYemeniCurrency() async {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(const SnackBar(content: Text('جارٍ فحص المنتجات…')));
+    final dry = await OrdersApi.adminMigrateYemeniCurrency(dryRun: true);
+    if (!mounted) return;
+    if (!dry.ok) {
+      messenger.showSnackBar(SnackBar(content: Text(dry.message)));
+      return;
+    }
+    final count = (dry.data['matching'] as num?)?.toInt() ?? 0;
+    if (count == 0) {
+      messenger.showSnackBar(const SnackBar(content: Text('لا توجد منتجات بريال يمني غير محدد ✅')));
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('ترحيل الريال اليمني'),
+        content: Text('يوجد $count منتجاً عملته «ريال يمني (غير محدد)».\n'
+            'ستتحول كلها إلى «ريال يمني جديد» (YERN). الأسعار لا تتغير.\n'
+            'المنتجات القديمة بالريال القديم: غيّر عملتها إلى «قديم» يدوياً أولاً ثم نفّذ الترحيل، حتى لا تتحول.\n'
+            'العملات الأخرى (سعودي وغيره) والطلبات السابقة لا تتأثر.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ترحيل الآن')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    var migrated = 0;
+    for (var round = 0; round < 10; round++) {
+      final r = await OrdersApi.adminMigrateYemeniCurrency(dryRun: false);
+      if (!mounted) return;
+      if (!r.ok) {
+        messenger.showSnackBar(SnackBar(content: Text(r.message)));
+        return;
+      }
+      migrated += (r.data['migrated'] as num?)?.toInt() ?? 0;
+      if (((r.data['remaining'] as num?)?.toInt() ?? 0) == 0) break;
+    }
+    messenger.showSnackBar(SnackBar(content: Text('تم ترحيل $migrated منتجاً إلى الريال اليمني الجديد ✅')));
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Scaffold(
-      appBar: AppBar(title: const Text('إدارة المنتجات')),
+      appBar: AppBar(
+        title: const Text('إدارة المنتجات'),
+        actions: [
+          IconButton(
+            tooltip: 'ترحيل الريال اليمني غير المحدد إلى الجديد',
+            icon: const Icon(Icons.currency_exchange_rounded),
+            onPressed: _migrateYemeniCurrency,
+          ),
+        ],
+      ),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.all(12),

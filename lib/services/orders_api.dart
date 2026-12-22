@@ -121,6 +121,11 @@ class OrdersApi {
       _post('/admin/orders/backfill-product-ids',
           {'dryRun': dryRun, if (cursor.isNotEmpty) 'cursor': cursor});
 
+  /// المدير: ترحيل منتجات الريال اليمني غير المحدد (YER) إلى الجديد/القديم (dryRun افتراضياً).
+  static Future<OrdersApiResult> adminMigrateYemeniCurrency({bool dryRun = true, String toCode = 'YERN'}) =>
+      _post('/admin/products/migrate-yemeni-currency', {'dryRun': dryRun, 'toCode': toCode},
+          timeout: const Duration(seconds: 90));
+
   // ── المشتري ──────────────────────────────────────────────────────────────
   static Future<OrdersApiResult> create({
     required String idempotencyKey,

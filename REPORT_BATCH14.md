@@ -35,3 +35,7 @@
 - سقف الدفع عند الاستلام `codMaxAmount[code]`، والمفتاح `"*"` لباقي العملات؛ يشمل الشحن ويُطبَّق لكل بائع+عملة. الواجهة تعطّل COD مع رسالة عند تجاوزه؛ حاسب غير متأثر.
 - الملفات: models/product_model, models/cart_model, providers/cart_provider, services/orders_api, controllers/add_edit_product_controller, screens/seller/product_form_stepper_screen, screens/customer/checkout_screen؛ سيرفر: orders.js, test/shipping_smoke.js.
 - شطب originalPrice في السلة، وعدّاد «طلبات جديدة» يطابق التبويب (seller_dashboard_screen). إصلاح تحذيرات analyze.
+
+## ملحق 2: ترحيل الريال اليمني غير المحدد (YER → YERN)
+- سيرفر: `POST /admin/products/migrate-yemeni-currency` (أدمن، dryRun افتراضياً) في `index.js` — يحدّث `currencyCode/currencySymbol` للمنتجات ذات `YER` فقط، ثم يجدول إعادة بناء الموقع. فُحص بناء الجملة (`node --check`) فقط؛ لم يُجرَّب على Firestore حقيقي.
+- تطبيق: زر في «إدارة المنتجات» (أدمن) يعرض العدد ثم ينفّذ بعد التأكيد. الطلبات السابقة والأرصدة والعملات الأخرى لا تُمس.

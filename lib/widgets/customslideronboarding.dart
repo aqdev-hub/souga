@@ -42,6 +42,8 @@ class CustomSliderOnBoarding extends StatelessWidget {
               child: Image.asset(
                 onBoardingList[i].image,
                 fit: BoxFit.contain,
+                // لو تعذّر تحميل الصورة (مسار/امتداد خاطئ أو ملف غير مُعلن في pubspec) لا تبقى الشاشة فارغة
+                errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.image_not_supported_outlined, size: 64)),
               ),
             ),
             const SizedBox(height: 16),

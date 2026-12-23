@@ -23,6 +23,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../models/gallery_item_model.dart';
+import '../utils/currencies.dart' show formatMoney;
 import 'update_service.dart';
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -64,6 +65,12 @@ class ShareProductData {
   /// رابط فيديو المنتج (فارغ = لا يوجد فيديو)
   final String       videoUrl;
 
+  /// السعر منسّقاً للعرض: فواصل آلاف وبلا «.00» (40000.00 ← 40,000).
+  String get priceText {
+    final v = double.tryParse(productPrice.replaceAll(',', '').trim());
+    return v == null ? productPrice : formatMoney(v);
+  }
+
   const ShareProductData({
     required this.productId,
     required this.productName,
@@ -89,24 +96,55 @@ class SougaAdText {
   final ShareProductData d;
   const SougaAdText(this.d);
 
-  /// نص مشاركة قصير وتسويقي:
-  ///   سطر جذب + السعر (برمز العملة) + المتجر + رابط المنتج + رابط التحميل المباشر.
+  /// نص مشاركة تسويقي احترافي (واتساب/فيسبوك/إنستغرام):
+  ///   خطّاف + نبذة قصيرة + السعر والمتجر + دعوة للطلب + رابط المنتج + رابط التحميل (+ وسوم للقصص والريلز).
+  /// لا يختلق عروضاً ولا ضمانات: كل ما فيه من بيانات المنتج نفسها.
   String build({String? prefix, bool forReel = false, bool forStory = false}) {
+    const line = '━━━━━━━━━━━━━━';
     final buf = StringBuffer();
     if (prefix != null && prefix.isNotEmpty) {
       buf.writeln(prefix);
     }
     buf.writeln(_hook());
+    final blurb = _blurb();
+    if (blurb.isNotEmpty) {
+      buf.writeln();
+      buf.writeln(blurb);
+    }
     buf.writeln();
-    buf.writeln('💰 ${d.productPrice} ${d.currencySymbol}');
-    if (d.storeName.isNotEmpty) buf.writeln('🏪 ${d.storeName}');
+    buf.writeln(line);
+    buf.writeln('💰 السعر: ${d.priceText} ${d.currencySymbol}');
+    if (d.storeName.isNotEmpty) buf.writeln('🏪 المتجر: ${d.storeName}');
+    buf.writeln('🛡️ اطلب بسهولة وأمان من تطبيق سوجا');
+    buf.writeln(line);
     buf.writeln();
-    buf.writeln('🛒 اطلب الآن:');
+    buf.writeln(forStory ? '👇 اطلبه الآن قبل نفاد الكمية' : '🛒 اطلب الآن من هنا:');
     buf.writeln(d.webLink);
     buf.writeln();
-    buf.writeln('📲 للتحميل المباشر للتطبيق اضغط على الرابط التالي:');
+    buf.writeln('📲 حمّل تطبيق سوجا مباشرة:');
     buf.write(sougaApkUrl());
+    if (forReel || forStory) {
+      final tag = d.productName.trim().split(RegExp(r'\s+')).where((w) => w.length > 2).take(2).join('_');
+      buf.writeln();
+      buf.writeln();
+      buf.write('#سوجا #تسوق_اونلاين #اليمن${tag.isNotEmpty ? ' #$tag' : ''}');
+    }
     return buf.toString().trim();
+  }
+
+  /// نبذة قصيرة (حتى ~200 حرف) من وصف المنتج، بلا تكرار لسطر الجذب.
+  String _blurb() {
+    var t = d.productDescription.replaceAll(RegExp(r'[ \t]+'), ' ').trim();
+    if (t.isEmpty) return '';
+    t = t.split(RegExp(r'\n\s*\n')).first.replaceAll('\n', ' ').trim();
+    if (t.length > 200) {
+      final cut = t.substring(0, 200);
+      final e = [cut.lastIndexOf('.'), cut.lastIndexOf('!'), cut.lastIndexOf('؟'), cut.lastIndexOf('،')].reduce((x, y) => x > y ? x : y);
+      t = e > 80 ? cut.substring(0, e + 1) : '${cut.trim()}…';
+    }
+    final hook = _hook().replaceAll(RegExp(r'^[^\u0621-\u064Aa-zA-Z0-9]+'), '').trim();
+    if (hook.isNotEmpty && t.contains(hook)) return '';
+    return t;
   }
 
   String buildReel()  => build(prefix: '🎬 ${d.storeName}', forReel:  true);
@@ -124,7 +162,7 @@ class SougaAdText {
         return (e > 40 ? cut.substring(0, e + 1) : '${cut.trim()}…');
       }
     }
-    return '✨ ${d.productName.trim()}';
+    return '🔥 ${d.productName.trim()}';
   }
 }
 
@@ -490,7 +528,7 @@ class _ShareSheetState extends State<_ShareSheet> {
                 style: const TextStyle(color: Colors.white,
                     fontSize: 15, fontWeight: FontWeight.bold)),
             Text(
-                '${d.productPrice} ${d.currencySymbol}'
+                '${d.priceText} ${d.currencySymbol}'
                 '${d.storeName.isNotEmpty ? ' · ${d.storeName}' : ''}',
                 style: const TextStyle(color: Colors.white54, fontSize: 12)),
           ])),
@@ -589,24 +627,33 @@ abstract class SougaMediaBuilder {
             FontWeight.bold, TextAlign.center, 1);
       }
 
-      // منطقة الصورة
-      const imgRect = Rect.fromLTWH(72, 130, W - 144, 760);
+      // منطقة الصورة: إطار بنسبة الصورة نفسها (بلا أشرطة رمادية ولا اقتصاص) داخل منطقة 936×800،
+      // موسَّط رأسياً. الصورة المركّبة (مربّعة) تظهر كاملة بوضوحها.
+      const zone = Rect.fromLTWH(72, 130, W - 144, 800);
+      Rect imgRect = zone;
+      if (prodImg != null && prodImg.width > 0 && prodImg.height > 0) {
+        final ar = prodImg.width / prodImg.height;
+        var w = zone.width, h = w / ar;
+        if (h > zone.height) { h = zone.height; w = h * ar; }
+        imgRect = Rect.fromLTWH(zone.left + (zone.width - w) / 2, zone.top + (zone.height - h) / 2, w, h);
+      }
       c.save();
       c.clipRRect(RRect.fromRectAndRadius(imgRect, const Radius.circular(28)));
+      c.drawRect(imgRect, Paint()..color = Colors.white);
       if (prodImg != null) {
-        c.drawRect(imgRect, Paint()..color = const Color(0xFFF2F2F5));
-        _drawContain(c, prodImg, imgRect);
-      } else {
-        c.drawRect(imgRect, Paint()..color = const Color(0xFFF2F2F5));
+        c.drawImageRect(prodImg, Rect.fromLTWH(0, 0, prodImg.width.toDouble(), prodImg.height.toDouble()),
+            imgRect, Paint()..filterQuality = FilterQuality.high);
       }
       c.restore();
+      c.drawRRect(RRect.fromRectAndRadius(imgRect, const Radius.circular(28)),
+          Paint()..color = const Color(0x1F000000)..style = PaintingStyle.stroke..strokeWidth = 1.5);
 
-      // شارة السعر (أسفل يمين الصورة)
-      _drawBadge(c, '${d.productPrice} ${d.currencySymbol}',
-          imgRect.right - 440, imgRect.bottom - 120, 420, 100, _kGold, _kDark);
+      // شارة السعر: أعلى الصورة (أعلى اليمين) كي لا تحجب الصور المصغّرة في أسفلها
+      _drawBadge(c, '${d.priceText} ${d.currencySymbol}',
+          imgRect.right - 400, imgRect.top + 18, 380, 86, _kGold, _kDark);
 
       // اسم المنتج
-      _drawText(c, d.productName, 80, 925, W - 160, 50, _kDark,
+      _drawText(c, d.productName, 80, 955, W - 160, 48, _kDark,
           FontWeight.bold, TextAlign.center, 2);
 
       // زر CTA
@@ -616,8 +663,8 @@ abstract class SougaMediaBuilder {
               cta.centerLeft, cta.centerRight, [_kCrimson, _kCrimsonD]));
       _drawText(c, '🛒  اطلب الآن من سوجا', cta.left + 20, cta.top + (cta.height - 52) / 2,
           cta.width - 40, 46, Colors.white, FontWeight.bold, TextAlign.center, 1);
-      _drawText(c, _kSiteHost, 80, 1228, W - 160, 24,
-          const Color(0xFF8A8A95), FontWeight.normal, TextAlign.center, 1);
+      _drawText(c, _kSiteHost, 80, 1226, W - 160, 30,
+          const Color(0xFF6B6B78), FontWeight.w600, TextAlign.center, 1);
 
       return await _savePicture(rec, W.toInt(), H.toInt(), 'single');
     } catch (e) {
@@ -705,7 +752,7 @@ abstract class SougaMediaBuilder {
           Colors.white, FontWeight.bold, TextAlign.start, 2);
 
       // السعر
-      _drawBadge(c, '${d.productPrice} ${d.currencySymbol}',
+      _drawBadge(c, '${d.priceText} ${d.currencySymbol}',
           80, 1470, 460, 90, _kGold, _kDark);
 
       // زر CTA
@@ -782,7 +829,7 @@ abstract class SougaMediaBuilder {
         _drawText(c, hook, 60, 1400, W - 120, 38,
             Colors.white.withValues(alpha: 0.85), FontWeight.normal, TextAlign.center, 2);
 
-        _drawBadge(c, '${d.productPrice} ${d.currencySymbol}',
+        _drawBadge(c, '${d.priceText} ${d.currencySymbol}',
             (W - 420) / 2, 1520, 420, 88, _kGold, _kDark);
 
         // شعار صغير
@@ -847,7 +894,7 @@ abstract class SougaMediaBuilder {
         final gridBottom = 220.0 + (gridImgs.length <= 2 ? 1 : 2) * (cellH + 10);
         _drawText(c, d.storeName, 60, gridBottom + 30, W - 120, 36,
             _kGold, FontWeight.bold);
-        _drawText(c, '${d.productPrice} ${d.currencySymbol}',
+        _drawText(c, '${d.priceText} ${d.currencySymbol}',
             60, gridBottom + 90, W - 120, 52,
             Colors.white, FontWeight.bold);
 
@@ -885,7 +932,7 @@ abstract class SougaMediaBuilder {
         _drawText(c, d.productName, 80, 400, W - 160, 44,
             Colors.white.withValues(alpha: 0.9));
 
-        _drawBadge(c, '${d.productPrice} ${d.currencySymbol}',
+        _drawBadge(c, '${d.priceText} ${d.currencySymbol}',
             80, 520, 480, 96, _kGold, _kDark);
 
         // زر اطلب الآن كبير

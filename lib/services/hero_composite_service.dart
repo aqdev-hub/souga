@@ -26,7 +26,7 @@ class HeroCompositeService {
   static Future<ui.Image?> _load(String url) async {
     try {
       final res = await http
-          .get(Uri.parse(ImageKitService.productFullUrl(url)))
+          .get(Uri.parse(ImageKitService.productHiResUrl(url)))
           .timeout(const Duration(seconds: 25));
       if (res.statusCode != 200 || res.bodyBytes.isEmpty) return null;
       final codec = await ui.instantiateImageCodec(res.bodyBytes);
@@ -57,6 +57,16 @@ class HeroCompositeService {
     }
   }
 
+  /// خلفية: الصورة بوضع cover مع تمويه (تملأ الإطار كله بألوان الصورة نفسها).
+  static void _paintBlurCover(ui.Canvas c, ui.Image img, ui.Rect dst) {
+    final sw = img.width.toDouble(), sh = img.height.toDouble();
+    final scale = math.max(dst.width / sw, dst.height / sh) * 1.08; // هامش لتفادي حواف التمويه
+    final w = sw * scale, h = sh * scale;
+    final out = ui.Rect.fromLTWH(dst.left + (dst.width - w) / 2, dst.top + (dst.height - h) / 2, w, h);
+    c.drawImageRect(img, ui.Rect.fromLTWH(0, 0, sw, sh), out,
+        ui.Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: 36, sigmaY: 36, tileMode: ui.TileMode.clamp));
+  }
+
   /// يُنشئ ملف PNG مركّباً. [mainUrl] الصورة الكبيرة، و[otherUrls] تُرسم
   /// كبطاقات دائرية (حتى [maxCards]). يُعيد null عند تعذّر تنزيل الرئيسية.
   static Future<File?> compose({required String mainUrl, required List<String> otherUrls}) async {
@@ -72,34 +82,46 @@ class HeroCompositeService {
     final s = _size.toDouble();
     final rec = ui.PictureRecorder();
     final c = ui.Canvas(rec, ui.Rect.fromLTWH(0, 0, s, s));
+    const full = ui.Rect.fromLTWH(0, 0, 1080, 1080);
 
-    // الخلفية + المنطقة العليا للمنتج (بحجمه الطبيعي بنسبته الأصلية)
-    c.drawRect(ui.Rect.fromLTWH(0, 0, s, s), ui.Paint()..color = const ui.Color(0xFFFFFFFF));
-    _paint(c, main, const ui.Rect.fromLTWH(40, 40, 1000, 790), cover: false);
+    // ① خلفية من الصورة الرئيسية نفسها (cover + تمويه خفيف + تفتيح) فيبدو المشهد كله صورة واحدة بلا أشرطة
+    c.drawRect(full, ui.Paint()..color = const ui.Color(0xFFFFFFFF));
+    c.save();
+    c.clipRect(full);
+    _paintBlurCover(c, main, full);
+    c.drawRect(full, ui.Paint()..color = const ui.Color(0x38FFFFFF));
+    c.restore();
 
-    // شريط البطاقات الدائرية
-    c.drawRect(const ui.Rect.fromLTWH(0, 850, 1080, 230), ui.Paint()..color = const ui.Color(0xFFF3F5F8));
+    // ② المنتج بنسبته الطبيعية كاملاً (بلا اقتصاص) في الجزء العلوي
+    const stage = ui.Rect.fromLTWH(0, 0, 1080, 890);
+    _paint(c, main, stage, cover: false);
+
+    // ③ البطاقات الدائرية: معلّقة بأسفل الصورة نفسها، حلقة بيضاء سميكة + ظل ناعم
     final n = cards.length;
-    const d = 176.0;
-    const gap = 22.0;
+    const gap = 18.0;
+    final d = math.min(206.0, (1000.0 - (n - 1) * gap) / n);
     final total = n * d + (n - 1) * gap;
     var x = (s - total) / 2;
-    const cy = 965.0;
+    final cy = 1080 - 40 - d / 2;
     for (final im in cards) {
       final r = ui.Rect.fromLTWH(x, cy - d / 2, d, d);
-      c.drawShadow(ui.Path()..addOval(r), const ui.Color(0xFF000000), 5, true);
+      c.drawCircle(r.center.translate(0, 5), d / 2 + 2,
+          ui.Paint()
+            ..color = const ui.Color(0x55000000)
+            ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 10));
       c.drawCircle(r.center, d / 2, ui.Paint()..color = const ui.Color(0xFFFFFFFF));
-      final inner = r.deflate(7);
+      final inner = r.deflate(8);
       c.save();
       c.clipPath(ui.Path()..addOval(inner));
+      c.drawRect(inner, ui.Paint()..color = const ui.Color(0xFFFFFFFF));
       _paint(c, im, inner, cover: true);
       c.restore();
       c.drawCircle(
-        r.center, d / 2 - 3.5,
+        inner.center, inner.width / 2,
         ui.Paint()
           ..style = ui.PaintingStyle.stroke
-          ..strokeWidth = 7
-          ..color = const ui.Color(0xFFFFFFFF),
+          ..strokeWidth = 1.5
+          ..color = const ui.Color(0x26000000),
       );
       x += d + gap;
     }

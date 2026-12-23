@@ -72,4 +72,5 @@ flutter:
   assets:
     - assets/images/
     - assets/images/auth/
+    - assets/images/onboarding/
     - assets/icons/

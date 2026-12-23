@@ -407,6 +407,8 @@ class AddEditProductController extends ChangeNotifier {
   SougaCurrency selectedCurrency = kSougaCurrencies.first;
   /// السعر بريال يمني لكن النوع (قديم/جديد) غير محسوم → نُنبّه البائع ليختار قبل الحفظ.
   bool currencyNeedsChoice = false;
+  /// نص التنبيه المعروض تحت حقل العملة حين يلزم الاختيار.
+  String currencyChoiceMsg = '';
   /// منتج محفوظ سابقاً بالريال اليمني غير المحدّد (YER) أو مسودة تحتاج اختياراً.
   bool get currencyUnresolvedYemeni => currencyNeedsChoice || selectedCurrency.code == 'YER';
   List<String> images = []; // روابط مرفوعة (Legacy + تُستخدم كأساس لصور hero/item)
@@ -500,6 +502,7 @@ class AddEditProductController extends ChangeNotifier {
   void setCurrency(SougaCurrency c) {
     selectedCurrency = c;
     currencyNeedsChoice = false;
+    currencyChoiceMsg = '';
     notifyListeners();
   }
 
@@ -1070,13 +1073,20 @@ class AddEditProductController extends ChangeNotifier {
 
     // 3) العملة والسعر والكمية (من شرح البائع فقط — لا تخمين)
     currencyNeedsChoice = false;
+    currencyChoiceMsg = '';
     if (d.currency != null) {
       final m = kSougaCurrencies.where((c) => c.code == d.currency);
       if (m.isNotEmpty) selectedCurrency = m.first;
     } else if (d.yemeniAmbiguous) {
       // ريال يمني بلا تحديد النوع: لا نخمّن — نُبرز حقل العملة ليختار البائع قديم/جديد
       currencyNeedsChoice = true;
+      currencyChoiceMsg = 'السعر بالريال اليمني — اختر قديم أم جديد.';
       notes.add('السعر بالريال اليمني — حدّد نوعه (قديم أم جديد) من حقل العملة.');
+    } else if (d.currencyUnclear && d.price != null) {
+      // لم يذكر البائع عملة السعر: لا نترك العملة الافتراضية (سعودي) تمرّ بصمت
+      currencyNeedsChoice = true;
+      currencyChoiceMsg = 'لم تُذكر عملة السعر في شرحك — اختر العملة الصحيحة.';
+      notes.add('لم تُذكر عملة السعر — اختر العملة من حقل العملة.');
     }
     String num2(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
     final perOption = d.pricingMode == 'perOption' && d.variantPrices.isNotEmpty;
@@ -1691,7 +1701,7 @@ class AddEditProductController extends ChangeNotifier {
         if (descCtrl.text.trim().isEmpty) return 'الوصف التفصيلي مطلوب';
         return null;
       case stepVariantSelection:
-        if (currencyNeedsChoice) return 'حدّد نوع الريال اليمني (قديم أم جديد) من حقل العملة';
+        if (currencyNeedsChoice) return 'حدّد عملة المنتج من حقل العملة (وللريال اليمني: قديم أم جديد)';
         if (hasVariants && selectedVariantValueIds.isEmpty) {
           return 'اختر قيمة واحدة على الأقل لكل خاصية متغيّرة، أو أوقف تفعيل المتغيرات';
         }

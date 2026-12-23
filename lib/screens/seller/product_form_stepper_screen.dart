@@ -838,7 +838,7 @@ class _PricingStockCard extends StatelessWidget {
           padding: const EdgeInsets.only(top: 6),
           child: Text(
             controller.currencyNeedsChoice
-                ? 'السعر بالريال اليمني — اختر قديم أم جديد.'
+                ? (controller.currencyChoiceMsg.isNotEmpty ? controller.currencyChoiceMsg : 'اختر عملة السعر.')
                 : 'هذا المنتج مسعّر بريال يمني غير محدد النوع. يُفضَّل اختيار قديم أو جديد.',
             style: TextStyle(fontSize: 11.5, color: colors.warning, fontWeight: FontWeight.w700),
           ),

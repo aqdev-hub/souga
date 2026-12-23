@@ -394,6 +394,8 @@ class ImageKitService {
   static String thumbnailUrl(String url)   => _tr(url, 'tr:w-150,h-150,q-70,f-auto');
   static String productUrl(String url)     => _tr(url, 'tr:w-400,h-400,q-80,f-auto');
   static String productFullUrl(String url) => _tr(url, 'tr:w-800,h-800,q-85,f-auto');
+  /// دقة عالية بصيغة JPEG مضمونة الفك (للتركيب والمشاركة).
+  static String productHiResUrl(String url) => _tr(url, 'tr:w-1400,h-1400,q-92,f-jpg');
   static String productAdminUrl(String url)   => _tr(url, 'tr:w-400,h-400,q-95,f-auto,e-sharpen-3');
   static String productWhiteBgUrl(String url) => _tr(url, 'tr:w-600,h-600,q-90,f-auto,bg-FFFFFF,cm-pad_resize,e-sharpen-2');
   static String avatarUrl(String url)         => _tr(url, 'tr:w-200,h-200,q-80,f-auto');

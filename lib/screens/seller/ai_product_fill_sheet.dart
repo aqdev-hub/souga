@@ -190,7 +190,7 @@ class _AiFillSheetState extends State<_AiFillSheet> {
               enabled: !_busy,
               minLines: 3,
               maxLines: 6,
-              maxLength: 1500,
+              maxLength: 3000,
               decoration: const InputDecoration(
                 labelText: 'شرح المنتج (اختياري لكنه يرفع الدقة)',
                 hintText: 'مثال: فستان أطفال، السعر 12500 ريال يمني، المقاسات من 1 إلى 7 سنوات، الكمية 30، الألوان أخضر وبنفسجي، قطن',

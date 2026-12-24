@@ -9,7 +9,7 @@
 //    showShareOptionsSheet — نقطة الدخول الوحيدة
 //
 //  ملاحظة Reel:
-//    Flutter/Dart لا يتضمن video encoder. لذلك "Reel Kit" يُولّد 3 فريمات
+//    Flutter/Dart لا يتضمن video encoder. لذلك "Reel Kit" يُولّد 5 فريمات
 //    إعلانية عالية الجودة (بطاقات مُصمَّمة لـ Reel) تُشارك كـ slideshow.
 //    المستخدم يستطيع رفعها لـ CapCut / Instagram / TikTok مباشرة لبناء Reel.
 //    هذا أفضل من محاولة بناء فيديو بـ Canvas لأنه يُنتج جودة أعلى.
@@ -18,12 +18,14 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../models/gallery_item_model.dart';
 import '../utils/currencies.dart' show formatMoney;
+import 'imagekit_service.dart';
 import 'update_service.dart';
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -193,10 +195,20 @@ Future<void> showShareOptionsSheet(
 //  تنزيل صورة
 // ════════════════════════════════════════════════════════════════════════════
 
+/// رابط تنزيل للمشاركة بلا أي اقتصاص: ImageKit مع w+h بلا c-at_max قد يقصّ الصورة،
+/// لذا نستبدل أي تحويل موجود بـ c-at_max (احتواء داخل 1600×1600 مع حفظ النسبة).
+String _shareSafeUrl(String url) {
+  if (!url.contains('ik.imagekit.io')) return url;
+  const tr = 'tr:w-1600,h-1600,c-at_max,q-90,f-jpg';
+  final re = RegExp(r'/tr:[^/?]+');
+  if (re.hasMatch(url)) return url.replaceFirst(re, '/$tr');
+  return ImageKitService.productShareUrl(url);
+}
+
 Future<File?> _dlImg(String url) async {
   if (url.trim().isEmpty) return null;
   try {
-    final res = await http.get(Uri.parse(url))
+    final res = await http.get(Uri.parse(_shareSafeUrl(url)))
         .timeout(const Duration(seconds: 15));
     if (res.statusCode != 200) return null;
     final dir  = await getTemporaryDirectory();
@@ -322,7 +334,7 @@ class _ShareSheetState extends State<_ShareSheet> {
         'Story إعلانية (9:16)',
         'تصميم Story جاهز للنشر على Instagram'),
     _Opt('reel',     Icons.auto_awesome_motion,     Color(0xFF0095F6),
-        'Reel Kit — 3 فريمات تسويقية',
+        'Reel Kit — 5 فريمات تسويقية',
         'فريمات جاهزة لـ CapCut / Instagram / TikTok'),
   ];
 
@@ -455,11 +467,11 @@ class _ShareSheetState extends State<_ShareSheet> {
     if (mounted) Navigator.pop(context);
   }
 
-  // ── Reel Kit: 3 فريمات تسويقية جاهزة للـ Reel ───────────────────────────
+  // ── Reel Kit: 5 فريمات تسويقية جاهزة للـ Reel ───────────────────────────
   //
   //  لماذا فريمات وليس فيديو؟
   //  Flutter/Dart لا يحتوي video encoder بدون packages خارجية.
-  //  بدلاً من صورة collage واحدة ضعيفة، نُولّد 3 فريمات إعلانية عالية الجودة:
+  //  بدلاً من صورة collage واحدة ضعيفة، نُولّد 5 فريمات إعلانية عالية الجودة:
   //    Frame 1: بطاقة المنتج الرئيسية (Hook + الصورة الأولى)
   //    Frame 2: مزايا المنتج (الصور 2-3 في layout)
   //    Frame 3: CTA + رابط المنتج + شعار Souga
@@ -468,6 +480,7 @@ class _ShareSheetState extends State<_ShareSheet> {
     setState(() => _loadingLabel = 'جاري بناء فريمات Reel...');
     final d    = widget.data;
     final text = SougaAdText(d).buildReel();
+    final messenger = mounted ? ScaffoldMessenger.maybeOf(context) : null;
 
     final frames = await SougaMediaBuilder.buildReelKit(d,
         onProgress: (s) { if (mounted) setState(() => _loadingLabel = s); });
@@ -478,17 +491,13 @@ class _ShareSheetState extends State<_ShareSheet> {
       final xfiles = frames
           .map((f) => XFile(f.path, mimeType: 'image/png'))
           .toList();
-      final reelInstructions = '''$text
-
-━━━━━━━━━━━━━━━━━━
-📱 لإنشاء Reel احترافي:
-1. افتح CapCut أو Instagram
-2. ارفع هذه الـ ${frames.length} فريمات
-3. أضف موسيقى من المكتبة
-4. انشر Reel جاهز!
-━━━━━━━━━━━━━━━━━━''';
+      // الوصف نظيف وجاهز للنشر (الروابط داخله) — والفريم الأخير يوجّه المشاهد إليه
       await Share.shareXFiles(xfiles,
-          text: reelInstructions, subject: d.productName);
+          text: '$text\n\n👆 رابط الطلب وتحميل التطبيق أعلاه', subject: d.productName);
+      messenger?.showSnackBar(SnackBar(
+        duration: const Duration(seconds: 8),
+        content: Text('ارفع الفريمات ×${frames.length} في Instagram/CapCut كريل (3 ثوانٍ لكل فريم) وأضف موسيقى. الوصف جاهز وفيه الروابط.'),
+      ));
     }
     if (mounted) Navigator.pop(context);
   }
@@ -769,17 +778,20 @@ abstract class SougaMediaBuilder {
     }
   }
 
-  // ── Reel Kit: 3 فريمات تسويقية ─────────────────────────────────────────
+  // ── Reel Kit: 5 فريمات تسويقية احترافية (9:16) ───────────────────────────
+  //  1) Hook  2) المعرض  3) أبرز المزايا (من وصف المنتج الفعلي فقط)  4) لماذا سوجا  5) CTA + QR.
+  //  الصور تُرسم كاملة (contain) بلا أي تدرّج فوقها — لا اقتصاص ولا إخفاء لأعلى الصورة.
+  //  الفريم الأخير يوجّه المشاهد صراحةً إلى الرابط في وصف الريل (إنستغرام/فيسبوك).
   static Future<List<File>> buildReelKit(
     ShareProductData d, {
     void Function(String)? onProgress,
   }) async {
     const W = 1080.0;
     const H = 1920.0;
+    const total = 5;
     final files = <File>[];
 
     try {
-      // تنزيل الصور
       onProgress?.call('تنزيل صور المنتج...');
       final imgs = <ui.Image>[];
       for (final url in d.imageUrls.take(6)) {
@@ -789,175 +801,181 @@ abstract class SougaMediaBuilder {
           if (img != null) imgs.add(img);
         }
       }
+      final price = '${d.priceText} ${d.currencySymbol}';
 
-      // ── Frame 1: Hook — الصورة الأولى مع العنوان ─────────────────────
-      onProgress?.call('بناء فريم 1/3 (Hook)...');
-      {
+      Future<void> frame(int n, String label, void Function(Canvas c) paint) async {
+        onProgress?.call('بناء فريم $n/$total ($label)...');
         final rec = ui.PictureRecorder();
-        final c   = Canvas(rec, const Rect.fromLTWH(0, 0, W, H));
+        final c = Canvas(rec, const Rect.fromLTWH(0, 0, W, H));
+        paint(c);
+        _reelDots(c, W, n, total);
+        _drawText(c, 'Souga سوجا', W - 260, H - 60, 220, 24, Colors.white.withValues(alpha: 0.45));
+        final f = await _savePicture(rec, W.toInt(), H.toInt(), 'reel_f$n');
+        if (f != null) files.add(f);
+      }
 
-        // خلفية داكنة جذابة
-        _drawBg(c, W, H, [_kDark, _kDarkMid, const Color(0xFF0A0A1F)],
-            [0.0, 0.5, 1.0]);
+      // ── 1) Hook ──
+      await frame(1, 'Hook', (c) {
+        _drawBg(c, W, H, [_kCrimsonD, _kDark, const Color(0xFF0A0A1F)], [0.0, 0.55, 1.0]);
+        _drawCircles(c, W, H, opacity: 0.07);
+        if (d.storeName.isNotEmpty) {
+          _drawText(c, '🏪 ${d.storeName}', 60, 120, W - 120, 36, _kGold, FontWeight.bold, TextAlign.center, 1);
+        }
+        _drawText(c, d.productName, 60, 190, W - 120, 64, Colors.white, FontWeight.bold, TextAlign.center, 2);
+        if (imgs.isNotEmpty) _reelStage(c, imgs[0], const Rect.fromLTWH(70, 400, W - 140, 960));
+        _drawBadge(c, price, (W - 520) / 2, 1290, 520, 104, _kGold, _kDark);
+        _drawText(c, 'شاهد حتى النهاية 👇', 60, 1470, W - 120, 44,
+            Colors.white.withValues(alpha: 0.9), FontWeight.bold, TextAlign.center, 1);
+        _drawText(c, 'اطلبه من تطبيق سوجا — الدفع عند الاستلام', 60, 1545, W - 120, 32,
+            Colors.white.withValues(alpha: 0.65), FontWeight.w600, TextAlign.center, 1);
+      });
+
+      // ── 2) المعرض ──
+      await frame(2, 'المعرض', (c) {
+        _drawBg(c, W, H, [_kDark, _kDarkMid, _kCrimsonD], [0.0, 0.5, 1.0]);
+        _drawText(c, 'شاهده من كل زاوية 👀', 60, 120, W - 120, 56, Colors.white, FontWeight.bold, TextAlign.center, 1);
+        final show = imgs.length >= 2 ? imgs.take(4).toList() : imgs.take(1).toList();
+        if (show.length == 1) {
+          _reelStage(c, show[0], const Rect.fromLTWH(70, 260, W - 140, 1100));
+        } else {
+          const gap = 22.0;
+          const cw = (W - 140 - gap) / 2;
+          const ch = 620.0;
+          for (int i = 0; i < show.length; i++) {
+            final r = Rect.fromLTWH(70 + (i % 2) * (cw + gap), 260 + (i ~/ 2) * (ch + gap), cw, ch);
+            _reelStage(c, show[i], r, radius: 28, shadow: false);
+          }
+        }
+        _drawBadge(c, price, (W - 520) / 2, 1500, 520, 104, _kGold, _kDark);
+      });
+
+      // ── 3) أبرز المزايا (من الوصف الحقيقي) ──
+      final pts = _featurePoints(d.productDescription);
+      await frame(3, 'المزايا', (c) {
+        _drawBg(c, W, H, [_kCrimsonD, _kCrimson.withValues(alpha: 0.85), _kDark], [0.0, 0.45, 1.0]);
+        _drawText(c, 'لماذا ستحبّه؟ ✨', 60, 130, W - 120, 60, Colors.white, FontWeight.bold, TextAlign.center, 1);
+        double y = 300;
+        if (imgs.isNotEmpty) {
+          _reelStage(c, imgs[imgs.length > 1 ? 1 : 0], const Rect.fromLTWH(240, 270, W - 480, 600), radius: 32);
+          y = 930;
+        }
+        if (pts.isEmpty) {
+          _drawText(c, d.productName, 80, y + 20, W - 160, 48, Colors.white, FontWeight.bold, TextAlign.center, 3);
+        } else {
+          for (final p in pts) {
+            c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(60, y, W - 120, 124), const Radius.circular(28)),
+                Paint()..color = Colors.white.withValues(alpha: 0.13));
+            _drawText(c, '✅', W - 150, y + 36, 60, 44, Colors.white, FontWeight.bold, TextAlign.center, 1);
+            _drawText(c, p, 90, y + 30, W - 260, 38, Colors.white, FontWeight.w600, TextAlign.start, 2);
+            y += 144;
+          }
+        }
+      });
+
+      // ── 4) لماذا سوجا (حقائب ثابتة عن التطبيق) ──
+      await frame(4, 'لماذا سوجا', (c) {
+        _drawBg(c, W, H, [_kDark, _kDarkMid, _kCrimsonD], [0.0, 0.6, 1.0]);
         _drawCircles(c, W, H, opacity: 0.06);
+        _drawText(c, 'اطلب بثقة من سوجا 🛡️', 60, 200, W - 120, 62, Colors.white, FontWeight.bold, TextAlign.center, 1);
+        const items = [
+          ['💵', 'الدفع عند الاستلام', 'ادفع نقداً عند وصول طلبك'],
+          ['🚚', 'توصيل مباشر من البائع', 'إلى باب منزلك داخل مدينتك'],
+          ['🏪', 'بائعون محليون', 'منتجات حقيقية من متاجر قريبة منك'],
+          ['📲', 'تطبيق سهل وسريع', 'تصفّح واطلب في دقائق'],
+        ];
+        double y = 400;
+        for (final it in items) {
+          c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(60, y, W - 120, 220), const Radius.circular(32)),
+              Paint()..color = Colors.white.withValues(alpha: 0.09));
+          _drawText(c, it[0], W - 190, y + 60, 110, 90, Colors.white, FontWeight.normal, TextAlign.center, 1);
+          _drawText(c, it[1], 90, y + 42, W - 300, 46, Colors.white, FontWeight.bold, TextAlign.start, 1);
+          _drawText(c, it[2], 90, y + 112, W - 300, 32, Colors.white.withValues(alpha: 0.7), FontWeight.w600, TextAlign.start, 1);
+          y += 252;
+        }
+      });
 
-        // صورة المنتج الأولى — كبيرة في الوسط
-        if (imgs.isNotEmpty) {
-          const imgRect = Rect.fromLTWH(0, 300, W, W);
-          // overlay gradient فوق الصورة
+      // ── 5) CTA + QR + التوجيه إلى الرابط في الوصف ──
+      await frame(5, 'اطلب الآن', (c) {
+        _drawBg(c, W, H, [_kCrimson, _kCrimsonD, _kDark], [0.0, 0.5, 1.0]);
+        _drawCircles(c, W, H, opacity: 0.09);
+        _drawText(c, 'لا تفوّت الفرصة! 🔥', 60, 150, W - 120, 64, Colors.white, FontWeight.bold, TextAlign.center, 1);
+        _drawText(c, d.productName, 80, 250, W - 160, 42, Colors.white.withValues(alpha: 0.92), FontWeight.w600, TextAlign.center, 2);
+        _drawBadge(c, price, (W - 520) / 2, 380, 520, 110, _kGold, _kDark);
+        _drawCta(c, '🛒  اطلب الآن من سوجا', 80, 560, W - 160, 120);
+        // السهم + التوجيه إلى الوصف
+        _drawText(c, '👇', 60, 730, W - 120, 90, Colors.white, FontWeight.bold, TextAlign.center, 1);
+        c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(60, 850, W - 120, 210), const Radius.circular(32)),
+            Paint()..color = Colors.white.withValues(alpha: 0.16));
+        _drawText(c, 'رابط الطلب وتحميل التطبيق', 80, 880, W - 160, 44, Colors.white, FontWeight.bold, TextAlign.center, 1);
+        _drawText(c, 'في وصف الريل (الوصف / أول تعليق)', 80, 950, W - 160, 38, _kGold, FontWeight.bold, TextAlign.center, 1);
+        // QR لرابط المنتج
+        const q = 360.0;
+        const qr = Rect.fromLTWH((W - q) / 2, 1110, q, q);
+        c.drawRRect(RRect.fromRectAndRadius(qr.inflate(22), const Radius.circular(28)), Paint()..color = Colors.white);
+        try {
           c.save();
-          c.clipRect(imgRect);
-          _drawContain(c, imgs[0], imgRect);
-          // gradient أعلى وأسفل
-          _drawGrad(c, 0, 300, W, 300,
-              [_kDark, Colors.transparent], [0.0, 1.0]);
-          _drawGrad(c, 0, 300 + W - 300, W, 300,
-              [Colors.transparent, _kDark], [0.0, 1.0]);
+          c.translate(qr.left, qr.top);
+          QrPainter(
+            data: d.webLink,
+            version: QrVersions.auto,
+            gapless: true,
+            eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: _kDark),
+            dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: _kDark),
+          ).paint(c, const Size(q, q));
           c.restore();
-        }
-
-        // نص Hook
-        _drawText(c, d.productName, 60, 110, W - 120, 62,
-            Colors.white, FontWeight.bold, TextAlign.center, 2);
-
-        // نص جذاب أسفل الصورة
-        final hook = d.productDescription.isNotEmpty
-            ? (d.productDescription.length > 60
-                ? '${d.productDescription.substring(0, 60)}...'
-                : d.productDescription)
-            : 'جودة استثنائية بسعر لا يُقاوم';
-        _drawText(c, hook, 60, 1400, W - 120, 38,
-            Colors.white.withValues(alpha: 0.85), FontWeight.normal, TextAlign.center, 2);
-
-        _drawBadge(c, '${d.priceText} ${d.currencySymbol}',
-            (W - 420) / 2, 1520, 420, 88, _kGold, _kDark);
-
-        // شعار صغير
-        _drawText(c, 'Souga سوجا', W - 260, H - 60, 220, 24,
-            Colors.white.withValues(alpha: 0.4));
-
-        final f = await _savePicture(rec, W.toInt(), H.toInt(), 'reel_f1');
-        if (f != null) files.add(f);
-      }
-
-      // ── Frame 2: مزايا — شبكة الصور ─────────────────────────────────
-      onProgress?.call('بناء فريم 2/3 (مزايا)...');
-      {
-        final rec = ui.PictureRecorder();
-        final c   = Canvas(rec, const Rect.fromLTWH(0, 0, W, H));
-
-        _drawBg(c, W, H,
-            [_kCrimsonD, _kCrimson.withValues(alpha: 0.8), _kDark],
-            [0.0, 0.4, 1.0]);
-
-        // عنوان
-        _drawText(c, 'لماذا ${d.productName}؟', 60, 100, W - 120, 54,
-            Colors.white, FontWeight.bold);
-        c.drawLine(const Offset(60, 175), const Offset(340, 175),
-            Paint()
-              ..color       = _kGold
-              ..strokeWidth = 3);
-
-        // شبكة صور 2×2 من الصور المتاحة
-        final gridImgs = imgs.take(4).toList();
-        const cellW    = (W - 40) / 2;
-        const cellH    = cellW * 1.1;
-        for (int i = 0; i < gridImgs.length; i++) {
-          final col  = i % 2;
-          final row  = i ~/ 2;
-          final x    = 20.0 + col * (cellW + 10);
-          final y    = 220.0 + row * (cellH + 10);
-          final rect = Rect.fromLTWH(x, y, cellW, cellH);
-          c.save();
-          c.clipRRect(RRect.fromRectAndRadius(rect,
-              const Radius.circular(20)));
-          _drawContain(c, gridImgs[i], rect);
-          c.restore();
-        }
-
-        // إذا أقل من 4 صور → placeholder
-        final placeholderCount = 4 - gridImgs.length;
-        for (int i = gridImgs.length; i < gridImgs.length + placeholderCount; i++) {
-          final col  = i % 2;
-          final row  = i ~/ 2;
-          final x    = 20.0 + col * (cellW + 10);
-          final y    = 220.0 + row * (cellH + 10);
-          c.drawRRect(
-            RRect.fromRectAndRadius(
-                Rect.fromLTWH(x, y, cellW, cellH),
-                const Radius.circular(20)),
-            Paint()..color = Colors.white.withValues(alpha: 0.06),
-          );
-        }
-
-        // نص + سعر أسفل
-        final gridBottom = 220.0 + (gridImgs.length <= 2 ? 1 : 2) * (cellH + 10);
-        _drawText(c, d.storeName, 60, gridBottom + 30, W - 120, 36,
-            _kGold, FontWeight.bold);
-        _drawText(c, '${d.priceText} ${d.currencySymbol}',
-            60, gridBottom + 90, W - 120, 52,
-            Colors.white, FontWeight.bold);
-
-        _drawText(c, 'Souga سوجا', W - 260, H - 60, 220, 24,
-            Colors.white.withValues(alpha: 0.4));
-
-        final f = await _savePicture(rec, W.toInt(), H.toInt(), 'reel_f2');
-        if (f != null) files.add(f);
-      }
-
-      // ── Frame 3: CTA + رابط + شعار ───────────────────────────────────
-      onProgress?.call('بناء فريم 3/3 (CTA)...');
-      {
-        final rec = ui.PictureRecorder();
-        final c   = Canvas(rec, const Rect.fromLTWH(0, 0, W, H));
-
-        _drawBg(c, W, H,
-            [_kDark, _kDarkMid, _kCrimsonD],
-            [0.0, 0.6, 1.0]);
-        _drawCircles(c, W, H, opacity: 0.08);
-
-        // صورة الأولى خلفية شبه شفافة
-        if (imgs.isNotEmpty) {
-          c.save();
-          final paint = Paint()
-            ..color = Colors.white.withValues(alpha: 0.07);
-          _drawContain(c, imgs[0], const Rect.fromLTWH(0, 500, W, W),
-              paint: paint, blurBg: false);
-          c.restore();
-        }
-
-        // نص CTA
-        _drawText(c, '🛍️ لا تفوّتك الفرصة!', 80, 300, W - 160, 58,
-            Colors.white, FontWeight.bold);
-        _drawText(c, d.productName, 80, 400, W - 160, 44,
-            Colors.white.withValues(alpha: 0.9));
-
-        _drawBadge(c, '${d.priceText} ${d.currencySymbol}',
-            80, 520, 480, 96, _kGold, _kDark);
-
-        // زر اطلب الآن كبير
-        _drawCta(c, '🛒  اطلب الآن من سوجا', 80, 680, W - 160, 110);
-
-        // رابط المنتج
-        _drawText(c, d.webLink, 80, 820, W - 160, 26,
-            Colors.white.withValues(alpha: 0.55));
-
-        // شعار Souga كبير
-        _drawText(c, 'Souga', 80, H - 280, 500, 120,
-            Colors.white.withValues(alpha: 0.04), FontWeight.bold);
-        _drawText(c, 'سوجا المحلي', 80, H - 140, 400, 40,
-            _kCrimson, FontWeight.bold);
-        _drawText(c, _kSiteHost, 80, H - 72, 300, 28,
-            Colors.white.withValues(alpha: 0.45));
-
-        final f = await _savePicture(rec, W.toInt(), H.toInt(), 'reel_f3');
-        if (f != null) files.add(f);
-      }
+        } catch (_) {}
+        _drawText(c, 'أو امسح الرمز', 60, 1520, W - 120, 32, Colors.white.withValues(alpha: 0.85), FontWeight.w600, TextAlign.center, 1);
+        _drawText(c, _kSiteHost, 60, 1600, W - 120, 34, Colors.white.withValues(alpha: 0.7), FontWeight.w600, TextAlign.center, 1);
+      });
     } catch (e) {
       debugPrint('[Souga Media] reelKit error: $e');
     }
 
     return files;
+  }
+
+  /// نقاط/نقاط قوة قصيرة من وصف المنتج الفعلي فقط (بلا اختلاق).
+  static List<String> _featurePoints(String desc) {
+    final out = <String>[];
+    final strip = RegExp(r'^[^\u0621-\u064Aa-zA-Z0-9]+');
+    for (final raw in desc.split(RegExp(r'[\n•]'))) {
+      var t = raw.replaceAll(strip, '').trim();
+      if (t.length < 8) continue;
+      if (t.length > 64) {
+        final cut = t.substring(0, 64);
+        final sp = cut.lastIndexOf(' ');
+        t = '${cut.substring(0, sp > 30 ? sp : 64)}…';
+      }
+      out.add(t);
+      if (out.length == 4) break;
+    }
+    return out;
+  }
+
+  /// صورة المنتج كاملة (contain) داخل مسرح مستدير بظل وإطار — بلا تدرّجات فوقها.
+  static void _reelStage(Canvas c, ui.Image img, Rect r, {double radius = 40, bool shadow = true}) {
+    final rr = RRect.fromRectAndRadius(r, Radius.circular(radius));
+    if (shadow) {
+      c.drawRRect(rr.shift(const Offset(0, 14)),
+          Paint()..color = Colors.black54..maskFilter = const MaskFilter.blur(BlurStyle.normal, 28));
+    }
+    c.save();
+    c.clipRRect(rr);
+    _drawContain(c, img, r);
+    c.restore();
+    c.drawRRect(rr, Paint()..color = Colors.white.withValues(alpha: 0.35)..style = PaintingStyle.stroke..strokeWidth = 3);
+  }
+
+  /// شريط تقدّم علوي بنمط الستوري.
+  static void _reelDots(Canvas c, double w, int n, int total) {
+    const gap = 10.0;
+    final seg = (w - 120 - gap * (total - 1)) / total;
+    for (int i = 0; i < total; i++) {
+      c.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(60 + i * (seg + gap), 64, seg, 8), const Radius.circular(4)),
+        Paint()..color = Colors.white.withValues(alpha: i < n ? 0.95 : 0.3),
+      );
+    }
   }
 
   // ── helpers ─────────────────────────────────────────────────────────────

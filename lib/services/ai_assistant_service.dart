@@ -184,6 +184,12 @@ class AiAssistantService {
     String sellerName = '',
     required String question,
     int maxRetries = 2,
+    // ✅ اختيارية (توافق خلفي): سياق أغنى + سجل المحادثة لإجابات تحليلية متسلسلة
+    String condition = '',
+    int? stock,
+    double? shippingFee,
+    Map<String, String> attributes = const {},
+    List<Map<String, String>> history = const [],
   }) async {
     Exception? lastErr;
 
@@ -204,6 +210,11 @@ class AiAssistantService {
             'reviewCount':        reviewCount,
             'sellerName':         sellerName,
             'question':           question,
+            if (condition.isNotEmpty) 'condition': condition,
+            if (stock != null) 'stock': stock,
+            if (shippingFee != null) 'shippingFee': shippingFee,
+            if (attributes.isNotEmpty) 'attributes': attributes,
+            if (history.isNotEmpty) 'history': history,
           }),
         ).timeout(const Duration(seconds: 55));
 

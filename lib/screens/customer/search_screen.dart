@@ -48,6 +48,42 @@ class _SearchScreenState extends State<SearchScreen> {
     ...kSougaCategories.map((c) => {'name': c.name, 'id': c.id}),
   ];
 
+  // ── مجموعة المنتجات المخزّنة (حسب الفئة) للفلترة المحلية الفورية ──
+  static final Map<String, _Pool> _poolCache = {};
+  static const _poolTtl = Duration(minutes: 4);
+  int _searchTicket = 0;
+
+  static String _normSearch(String t) => t
+      .toLowerCase()
+      .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '')
+      .replaceAll(RegExp(r'[أإآ]'), 'ا')
+      .replaceAll('ى', 'ي')
+      .replaceAll('ة', 'ه')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  /// كاش Firestore المحلي أولاً (فوري) ثم تحديث من السيرفر في الخلفية؛ وإلا من السيرفر مباشرة.
+  Future<List<ProductModel>> _loadPool(String category) async {
+    Query q = FirebaseFirestore.instance.collection('products');
+    if (category.isNotEmpty) q = q.where('category', isEqualTo: category);
+    q = q.limit(300);
+    List<ProductModel> parse(QuerySnapshot s) => s.docs
+        .map((d) => ProductModel.fromMap(d.data() as Map<String, dynamic>, d.id)).toList();
+    try {
+      final c = await q.get(const GetOptions(source: Source.cache));
+      if (c.docs.isNotEmpty) {
+        final items = parse(c);
+        _poolCache[category] = _Pool(items, DateTime.now().subtract(_poolTtl - const Duration(seconds: 20)));
+        // تحديث صامت من السيرفر ليكون البحث التالي طازجاً
+        unawaited(q.get().then((s) { _poolCache[category] = _Pool(parse(s), DateTime.now()); }).catchError((_) {}));
+        return items;
+      }
+    } catch (_) {}
+    final items = parse(await q.get());
+    _poolCache[category] = _Pool(items, DateTime.now());
+    return items;
+  }
+
   @override
   void dispose() {
     _aiDebounce?.cancel();
@@ -60,7 +96,7 @@ class _SearchScreenState extends State<SearchScreen> {
   /// الفعلي فوراً، بل يؤجّله حتى يتوقف المستخدم عن الكتابة.
   void _onQueryChanged(String query) {
     _searchDebounce?.cancel();
-    _searchDebounce = Timer(const Duration(milliseconds: 400), () => _search(query));
+    _searchDebounce = Timer(const Duration(milliseconds: 160), () => _search(query));
   }
 
   Future<void> _search(String query) async {
@@ -74,33 +110,44 @@ class _SearchScreenState extends State<SearchScreen> {
       _aiDebounce?.cancel();
       return;
     }
-    setState(() { _isLoading = true; _hasSearched = true; });
+    final ticket = ++_searchTicket;
+    _hasSearched = true;
     try {
-      Query q = FirebaseFirestore.instance.collection('products');
-      if (_selectedCategory.isNotEmpty) {
-        q = q.where('category', isEqualTo: _selectedCategory);
+      // ✅ سرعة: المجموعة تُحمَّل مرة واحدة (ذاكرة → كاش Firestore → السيرفر) ثم يُفلتَر محلياً فوراً
+      final pool = _poolCache[_selectedCategory];
+      List<ProductModel> categoryProducts;
+      if (pool != null && DateTime.now().difference(pool.at) < _poolTtl) {
+        categoryProducts = pool.items;
+      } else {
+        setState(() => _isLoading = true);
+        categoryProducts = await _loadPool(_selectedCategory);
+        if (!mounted || ticket != _searchTicket) return; // وصل بحث أحدث
       }
-      // ✅ حدّ أقصى دفاعي — يمنع تنزيل مجموعة كاملة غير محدودة الحجم لكل
-      // عملية بحث؛ حل مؤقت ريثما يُدمَج محرك بحث خارجي حقيقي (Algolia/
-      // Typesense) كما أوصى تقرير المراجعة.
-      q = q.limit(300);
-      final snap = await q.get();
-      final categoryProducts = snap.docs
-          .map((d) => ProductModel.fromMap(d.data() as Map<String, dynamic>, d.id))
-          .toList();
 
-      var products = categoryProducts;
-      if (query.trim().isNotEmpty) {
-        products = products.where((p) =>
-            p.name.toLowerCase().contains(query.toLowerCase()) ||
-            p.description.toLowerCase().contains(query.toLowerCase())).toList();
+      var products = List<ProductModel>.from(categoryProducts);
+      final words = _normSearch(query).split(' ').where((w) => w.isNotEmpty).toList();
+      if (words.isNotEmpty) {
+        products = products.where((p) {
+          final hay = _normSearch('${p.name} ${p.category} ${p.description}');
+          return words.every(hay.contains);
+        }).toList();
+        // الأقرب أولاً: تطابق الاسم قبل الوصف
+        final full = _normSearch(query);
+        int rank(ProductModel p) {
+          final n = _normSearch(p.name);
+          return n.startsWith(full) ? 0 : (n.contains(full) ? 1 : (words.every(n.contains) ? 2 : 3));
+        }
+        if (_sortBy == 'newest' || _sortBy.isEmpty) {
+          products.sort((a, b) { final r = rank(a).compareTo(rank(b)); return r != 0 ? r : b.createdAt.compareTo(a.createdAt); });
+        }
       }
       switch (_sortBy) {
         case 'price_asc': products.sort((a, b) => a.price.compareTo(b.price)); break;
         case 'price_desc': products.sort((a, b) => b.price.compareTo(a.price)); break;
         case 'rating': products.sort((a, b) => b.rating.compareTo(a.rating)); break;
-        default: products.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        default: if (words.isEmpty) products.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       }
+      if (!mounted || ticket != _searchTicket) return;
       setState(() {
         _results = products;
         _categoryPool = categoryProducts;
@@ -365,4 +412,10 @@ class _AiStatusChip extends StatelessWidget {
       ]),
     );
   }
+}
+
+class _Pool {
+  final List<ProductModel> items;
+  final DateTime at;
+  _Pool(this.items, this.at);
 }

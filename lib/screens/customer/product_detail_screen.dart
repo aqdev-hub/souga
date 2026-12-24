@@ -1020,6 +1020,8 @@ class _AskSougaSheetState extends State<_AskSougaSheet> {
     'هل السعر مناسب؟',
     'بم أقارنه؟',
     'ما أبرز مميزاته؟',
+    'ما عيوبه المحتملة؟',
+    'كيف أستخدمه وأعتني به؟',
   ];
 
   @override
@@ -1054,6 +1056,12 @@ class _AskSougaSheetState extends State<_AskSougaSheet> {
     _scrollToBottom();
 
     final p = widget.product;
+    // سجل المحادثة (بدون رسالة التحميل ولا السؤال الحالي ولا الأخطاء)
+    final hist = <Map<String, String>>[
+      for (final m in _messages.take(_messages.length - 2))
+        if (!m.isLoading && !m.isError && m.text.trim().isNotEmpty)
+          {'role': m.isUser ? 'user' : 'assistant', 'text': m.text},
+    ];
     final result = await AiAssistantService.askProduct(
       productId:          p.id,
       productName:        p.name,
@@ -1065,6 +1073,11 @@ class _AskSougaSheetState extends State<_AskSougaSheet> {
       reviewCount:        p.reviewCount,
       sellerName:         p.sellerName,
       question:           question,
+      condition:          p.condition,
+      stock:              p.stock,
+      shippingFee:        p.shippingFee,
+      attributes:         p.attributes,
+      history:            hist,
     );
 
     if (!mounted) return;

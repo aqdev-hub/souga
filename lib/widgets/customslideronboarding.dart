@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/onboarding_controller.dart';
 import '../utils/app_colors.dart';
+import '../utils/onboarding_assets.dart';
 import '../utils/static.dart';
 
 class CustomSliderOnBoarding extends StatelessWidget {
@@ -38,14 +39,7 @@ class CustomSliderOnBoarding extends StatelessWidget {
                     fontSize: 20,
                     color: colors.textPrimary)),
             const SizedBox(height: 16),
-            Expanded(
-              child: Image.asset(
-                onBoardingList[i].image,
-                fit: BoxFit.contain,
-                // لو تعذّر تحميل الصورة (مسار/امتداد خاطئ أو ملف غير مُعلن في pubspec) لا تبقى الشاشة فارغة
-                errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.image_not_supported_outlined, size: 64)),
-              ),
-            ),
+            Expanded(child: _OnboardingImage(index: i)),
             const SizedBox(height: 16),
             Container(
               width: double.infinity,
@@ -63,6 +57,45 @@ class CustomSliderOnBoarding extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// صورة الشريحة: تتبع الثيم الفعّال (فاتح/داكن) وتتسامح مع تسمية/امتداد الملفات.
+class _OnboardingImage extends StatefulWidget {
+  final int index;
+  const _OnboardingImage({required this.index});
+  @override
+  State<_OnboardingImage> createState() => _OnboardingImageState();
+}
+
+class _OnboardingImageState extends State<_OnboardingImage> {
+  Future<String?>? _future;
+  bool? _dark;
+
+  static const _fallbackIcons = [
+    Icons.storefront_rounded, Icons.payments_rounded, Icons.map_rounded, Icons.local_shipping_rounded,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    if (_dark != dark) {
+      _dark = dark;
+      _future = OnboardingAssets.resolve(widget.index, dark: dark);
+    }
+    return FutureBuilder<String?>(
+      future: _future,
+      builder: (context, snap) {
+        final path = snap.data;
+        if (snap.connectionState != ConnectionState.done) return const SizedBox.shrink();
+        Widget fallback() => Center(
+              child: Icon(_fallbackIcons[widget.index % _fallbackIcons.length],
+                  size: 96, color: context.colors.primary.withValues(alpha: 0.85)),
+            );
+        if (path == null) return fallback();
+        return Image.asset(path, fit: BoxFit.contain, errorBuilder: (_, __, ___) => fallback());
+      },
     );
   }
 }

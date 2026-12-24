@@ -15,6 +15,7 @@
 //      شريحة).
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 import '../providers/onboarding_controller.dart';
 import '../screens/wrapper.dart';
 
@@ -25,6 +26,8 @@ class CustomButtonOnBoarding extends StatelessWidget {
     final controller = context.read<OnBoardingControllerImp>();
     await controller.completeOnboarding();
     if (!context.mounted) return;
+    // ✅ «التالي/ابدأ الآن» = نفس «تخطي»: تصفّح كزائر مباشرة (الدخول مطلوب عند الشراء فقط)
+    context.read<AuthProvider>().loginAsGuest();
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => const Wrapper()),
     );

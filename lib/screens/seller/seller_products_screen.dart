@@ -240,7 +240,7 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     IconButton(
                       icon: const Icon(Icons.auto_awesome, color: Color(0xFFE1306C)),
-                      tooltip: 'إعلان تسويقي بالذكاء الاصطناعي',
+                      tooltip: 'إعلان تسويقي بذكاء سوجا',
                       onPressed: () => _openMarketingAd(context, p),
                     ),
                     IconButton(

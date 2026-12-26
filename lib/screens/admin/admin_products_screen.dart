@@ -474,7 +474,7 @@ class _ProductAdminCard extends StatelessWidget {
           Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
             _AdminActionButton(
               icon: Icons.auto_awesome, color: const Color(0xFFE1306C), label: 'إعلان',
-              tooltip: 'إعلان تسويقي بالذكاء الاصطناعي',
+              tooltip: 'إعلان تسويقي بذكاء سوجا',
               onTap: () => _openMarketingAd(context),
             ),
             _AdminActionButton(

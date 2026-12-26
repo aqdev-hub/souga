@@ -89,7 +89,7 @@ class AiAssistantService {
         final enhanced = (body['enhanced'] ?? '').toString().trim();
 
         if (enhanced.isEmpty) {
-          return EnhanceDescriptionResult.error('empty_response', 'لم يتمكن الذكاء الاصطناعي من تحسين الوصف. حاول مجدداً.');
+          return EnhanceDescriptionResult.error('empty_response', 'لم يتمكن ذكاء سوجا من تحسين الوصف. حاول مجدداً.');
         }
 
         return EnhanceDescriptionResult.success(

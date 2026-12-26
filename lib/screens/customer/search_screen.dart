@@ -293,7 +293,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   else if (_aiReasons.isNotEmpty)
                     _AiStatusChip(
                       icon: Icons.auto_awesome_rounded,
-                      label: 'نتائج مرتّبة بالذكاء الاصطناعي',
+                      label: 'نتائج مرتّبة بذكاء سوجا',
                       color: colors.primary,
                     ),
                   const Spacer(),

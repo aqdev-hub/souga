@@ -1057,7 +1057,7 @@ class _AiFillBanner extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('عبّئ المنتج تلقائياً بالذكاء الاصطناعي',
+              Text('عبّئ المنتج تلقائياً بذكاء سوجا',
                   style: TextStyle(fontWeight: FontWeight.bold, color: colors.textPrimary)),
               const SizedBox(height: 2),
               Text('ارفع الصور واكتب شرحاً قصيراً وسنعبّئ الفئة والاسم والوصف والخصائص والصور. تراجع قبل النشر.',
@@ -2235,7 +2235,7 @@ class _DescriptionsCard extends StatelessWidget {
                   icon: busy
                       ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                       : const Icon(Icons.auto_awesome, size: 20),
-                  label: Text(busy ? 'يراجع المنتج ويكتب الوصفين...' : '✨ اكتب الوصفين بالذكاء الاصطناعي',
+                  label: Text(busy ? 'يراجع المنتج ويكتب الوصفين...' : '✨ اكتب الوصفين بذكاء سوجا',
                       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
                 ),
               ),

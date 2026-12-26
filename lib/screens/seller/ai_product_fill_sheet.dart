@@ -86,7 +86,7 @@ class _AiFillSheetState extends State<_AiFillSheet> {
       }
       // 2) التحليل
       if (!mounted) return;
-      setState(() => _status = 'الذكاء الاصطناعي يحلّل المنتج... (قد يستغرق حتى دقيقة)');
+      setState(() => _status = 'ذكاء سوجا يحلّل المنتج... (قد يستغرق حتى دقيقة)');
       final r = await AiProductFillService.fill(
         imageUrls: urls,
         hint: _hint.text.trim(),
@@ -131,7 +131,7 @@ class _AiFillSheetState extends State<_AiFillSheet> {
               Icon(Icons.auto_awesome, color: colors.accent),
               const SizedBox(width: 8),
               const Expanded(
-                child: Text('تعبئة تلقائية بالذكاء الاصطناعي',
+                child: Text('تعبئة تلقائية بذكاء سوجا',
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
               ),
             ]),
@@ -219,7 +219,7 @@ class _AiFillSheetState extends State<_AiFillSheet> {
                 ),
               ),
             const SizedBox(height: 4),
-            Text('الذكاء الاصطناعي قد يخطئ: راجع الاسم والأسعار والخيارات قبل النشر.',
+            Text('ذكاء سوجا قد يخطئ: راجع الاسم والأسعار والخيارات قبل النشر.',
                 style: TextStyle(fontSize: 11, color: colors.textHint)),
           ]),
         ),

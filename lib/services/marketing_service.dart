@@ -491,7 +491,7 @@ class _MarketingAdScreenState extends State<MarketingAdScreen>
           Icon(Icons.info_outline, color: Color(0xFFFFB300), size: 16),
           SizedBox(width: 8),
           Expanded(child: Text(
-            'يرجى الانتظار وعدم الضغط مجدداً\nلتجنب تجاوز حصة الذكاء الاصطناعي',
+            'يرجى الانتظار وعدم الضغط مجدداً\nلتجنب تجاوز حصة ذكاء سوجا',
             style: TextStyle(fontSize: 11, color: Color(0xFF5D4037)),
             textAlign: TextAlign.center,
           )),
@@ -549,7 +549,7 @@ class _MarketingAdScreenState extends State<MarketingAdScreen>
               Icon(Icons.info_outline, color: Color(0xFFFFB300), size: 16),
               SizedBox(width: 8),
               Expanded(child: Text(
-                'تم استخدام قالب افتراضي. اضغط تحديث لتوليد إعلان بالذكاء الاصطناعي.',
+                'تم استخدام قالب افتراضي. اضغط تحديث لتوليد إعلان بذكاء سوجا.',
                 style: TextStyle(fontSize: 11, color: Color(0xFF5D4037)),
               )),
             ]),

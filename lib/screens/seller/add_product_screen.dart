@@ -203,7 +203,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(result.isFallback
             ? '✅ تم تحسين الوصف'
-            : '✨ تم تحسين الوصف بالذكاء الاصطناعي'),
+            : '✨ تم تحسين الوصف بذكاء سوجا'),
         backgroundColor: colors.success,
         duration: const Duration(seconds: 2),
       ));
@@ -477,7 +477,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                               : const Icon(Icons.auto_awesome, size: 18),
                           label: Text(_isEnhancing
                               ? 'جاري التحسين...'
-                              : 'حسّن الوصف بالذكاء الاصطناعي'),
+                              : 'حسّن الوصف بذكاء سوجا'),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: colors.primary,
                             side: BorderSide(color: colors.primary),

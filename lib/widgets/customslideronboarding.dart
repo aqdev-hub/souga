@@ -94,7 +94,20 @@ class _OnboardingImageState extends State<_OnboardingImage> {
                   size: 96, color: context.colors.primary.withValues(alpha: 0.85)),
             );
         if (path == null) return fallback();
-        return Image.asset(path, fit: BoxFit.contain, errorBuilder: (_, __, ___) => fallback());
+        final img = Image.asset(path, fit: BoxFit.contain, errorBuilder: (_, __, ___) => fallback());
+        // لو الثيم فاتح ولم توجد نسخة فاتحة (الصورة المتاحة داكنة الخلفية): نعرضها داخل بطاقة داكنة مقصودة
+        // بدل أن تبدو ملصوقة على خلفية فاتحة.
+        if (!dark && !path.toLowerCase().contains('light')) {
+          return Center(
+            child: Container(
+              margin: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: const Color(0xFF0B0B0F), borderRadius: BorderRadius.circular(28)),
+              child: img,
+            ),
+          );
+        }
+        return img;
       },
     );
   }

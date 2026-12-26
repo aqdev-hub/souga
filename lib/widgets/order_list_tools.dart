@@ -6,6 +6,7 @@
 //   • OrderProductsPreview        : صورة مصغّرة + اسم كل منتج في الطلب.
 //   • showUndoSnack               : SnackBar مع زر "تراجع".
 
+import '../utils/option_labels.dart';
 import 'package:flutter/material.dart';
 import '../models/order_model.dart';
 import '../services/imagekit_service.dart';
@@ -59,7 +60,7 @@ bool _orderMatches(OrderModel o, String q) {
   for (final p in o.products) {
     if (m(p.name)) return true;
     final opts = p.variantOptions;
-    if (opts != null && opts.values.any(m)) return true;
+    if (opts != null && prettyVariantOptions(opts).values.any(m)) return true;
   }
   return false;
 }
@@ -276,9 +277,9 @@ class OrderProductsPreview extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text('الكمية: ${p.quantity} • ${formatMoney(p.price)} ${order.currencySymbol}',
                     style: TextStyle(fontSize: 11.5, color: colors.textSecondary)),
-                if (p.variantOptions != null && p.variantOptions!.isNotEmpty)
+                if (p.variantOptions != null && prettyVariantOptions(p.variantOptions!).isNotEmpty)
                   Text(
-                    p.variantOptions!.entries.map((e) => '${e.key}: ${e.value}').join(' • '),
+                    prettyVariantOptions(p.variantOptions!).entries.map((e) => '${e.key}: ${e.value}').join(' • '),
                     style: TextStyle(
                       fontSize: 11,
                       color: emphasizeVariants ? colors.primary : colors.textHint,

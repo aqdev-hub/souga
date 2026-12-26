@@ -42,6 +42,17 @@ class ImageKitService {
     return null;
   }
 
+  /// ✅ اختيار عدة صور دفعة واحدة من المعرض (بحدّ أقصى [max]).
+  static Future<List<File>> pickImages({int max = 20}) async {
+    try {
+      final list = await ImagePicker().pickMultiImage(maxWidth: 1600, maxHeight: 1600, imageQuality: 85);
+      return [for (final x in list.take(max)) File(x.path)];
+    } catch (e) {
+      debugPrint('[ImageKit] pickImages error: $e');
+    }
+    return const [];
+  }
+
   // ─────────────────────────────────────────────────────────────────────────────
   //  ✅ جديد — اختيار فيديو قصير (من المعرض أو بتسجيل جديد بالكاميرا)
   //  المدة القصوى تُطبَّق عند التسجيل بالكاميرا؛ الاختيار من المعرض يُتحقَّق

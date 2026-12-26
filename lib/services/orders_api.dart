@@ -277,6 +277,8 @@ class OrdersConfig {
   final int protectionDays;
   final int codMaxSellers;
   final Map<String, double> shippingFee;
+  /// نسبة رسم بقية منتجات البائع بعد الأعلى (٪) — الافتراضي 40.
+  final double shippingExtraPercent;
   /// سقف الدفع عند الاستلام لكل عملة؛ المفتاح '*' = لباقي العملات. فارغ = بلا سقف.
   final Map<String, double> codMaxAmount;
   final String hasabName;
@@ -290,6 +292,7 @@ class OrdersConfig {
     this.protectionDays = 3,
     this.codMaxSellers = 3,
     this.shippingFee = const {},
+    this.shippingExtraPercent = 40,
     this.codMaxAmount = const {},
     this.hasabName = '',
     this.hasabNumber = '',
@@ -305,22 +308,21 @@ class OrdersConfig {
     return (v != null && v > 0) ? v : null;
   }
 
-  /// رسوم الشحن (تقدير للعرض؛ السيرفر هو الحَكَم) لسطور بائع واحد بعملة واحدة:
-  /// مجموع رسوم المنتجات المميّزة التي حدّد بائعها رسماً، + الرسم الافتراضي للعملة
-  /// مرة واحدة إن وُجد منتج بلا رسم محدد (منتجات قديمة) — مطابق لحساب السيرفر.
+  /// رسوم الشحن (تقدير للعرض؛ السيرفر هو الحَكَم) لسطور بائع واحد بعملة واحدة — رحلة توصيل واحدة:
+  /// الأعلى بين رسوم المنتجات المميّزة كاملاً + [shippingExtraPercent]٪ من رسوم البقية.
+  /// المنتج بلا رسم محدد يدخل بالرسم الافتراضي للعملة. مطابق لحساب السيرفر.
   double shippingForGroup(List<CartItem> items, String code) {
+    final def = shippingFee[code] ?? 0;
     final perProduct = <String, double>{};
-    var anyDefault = false;
     for (final i in items) {
-      final f = i.shippingFee;
-      if (f == null) {
-        anyDefault = true;
-      } else {
-        perProduct[i.productId] = f;
-      }
+      perProduct[i.productId] = i.shippingFee ?? def;
     }
-    final sum = perProduct.values.fold<double>(0, (a, b) => a + b);
-    return sum + (anyDefault ? (shippingFee[code] ?? 0) : 0);
+    if (perProduct.isEmpty) return 0;
+    final fees = perProduct.values.toList()..sort((a, b) => b.compareTo(a));
+    final pct = shippingExtraPercent.clamp(0, 100).toDouble();
+    final rest = fees.skip(1).fold<double>(0, (a, b) => a + b);
+    final v = fees.first + rest * pct / 100;
+    return (v * 100).round() / 100;
   }
 
   static OrdersConfig? _cache;
@@ -353,6 +355,7 @@ class OrdersConfig {
         protectionDays: (m['protectionDays'] as num?)?.toInt() ?? 3,
         codMaxSellers: (m['codMaxSellers'] as num?)?.toInt() ?? 3,
         shippingFee: fee,
+        shippingExtraPercent: ((m['shippingExtraPercent'] as num?)?.toDouble() ?? 40).clamp(0, 100).toDouble(),
         codMaxAmount: cap,
         hasabName: (acc['name'] ?? '').toString(),
         hasabNumber: (acc['number'] ?? '').toString(),

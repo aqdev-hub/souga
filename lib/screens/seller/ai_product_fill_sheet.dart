@@ -37,8 +37,10 @@ class _AiFillSheet extends StatefulWidget {
 }
 
 class _AiFillSheetState extends State<_AiFillSheet> {
-  static const int _maxImages = 15;
+  static const int _maxImages = 20;
   final List<File> _files = [];
+  // ✅ في التعديل: صور المنتج الحالية تُحلَّل كما هي (بلا إعادة رفع) وتُحسب من حد الـ20
+  late final List<String> _existing = widget.controller.isEditing ? widget.controller.aiExistingImageUrls().take(12).toList() : const [];
   final TextEditingController _hint = TextEditingController();
   bool _busy = false;
   String _status = '';
@@ -51,10 +53,10 @@ class _AiFillSheetState extends State<_AiFillSheet> {
   }
 
   Future<void> _pick() async {
-    final room = _maxImages - _files.length;
+    final room = _maxImages - _existing.length - _files.length;
     if (room <= 0) return;
     try {
-      final picked = await ImagePicker().pickMultiImage(maxWidth: 1080, maxHeight: 1080, imageQuality: 80);
+      final picked = await ImagePicker().pickMultiImage(maxWidth: 1600, maxHeight: 1600, imageQuality: 85);
       if (picked.isEmpty || !mounted) return;
       setState(() {
         _files.addAll(picked.take(room).map((x) => File(x.path)));
@@ -66,11 +68,11 @@ class _AiFillSheetState extends State<_AiFillSheet> {
   }
 
   Future<void> _run() async {
-    if (_files.isEmpty || _busy) return;
+    if ((_files.isEmpty && _existing.isEmpty) || _busy) return;
     setState(() { _busy = true; _error = null; });
     try {
       // 1) رفع الصور (5 في الوقت نفسه) مع الحفاظ على الترتيب.
-      final urls = <String>[];
+      final urls = <String>[..._existing];
       for (var s = 0; s < _files.length; s += 5) {
         if (!mounted) return;
         setState(() => _status = 'رفع الصور ${s + 1}–${(s + 5).clamp(1, _files.length)} من ${_files.length}...');
@@ -80,7 +82,7 @@ class _AiFillSheetState extends State<_AiFillSheet> {
           if (u != null && u.isNotEmpty) urls.add(u);
         }
       }
-      if (urls.isEmpty) {
+      if (urls.length == _existing.length && _files.isNotEmpty) {
         _fail('فشل رفع الصور. تحقق من الاتصال وحاول مجدداً.');
         return;
       }
@@ -102,9 +104,13 @@ class _AiFillSheetState extends State<_AiFillSheet> {
       }
       // 3) التطبيق على النموذج
       setState(() => _status = 'تعبئة الحقول...');
-      final notes = await widget.controller.applyAiDraft(draft, urls);
-      if (urls.length < _files.length) {
-        notes.add('تعذّر رفع ${_files.length - urls.length} صورة — أضفها يدوياً.');
+      final editing = widget.controller.isEditing;
+      final notes = editing
+          ? await widget.controller.applyAiDraftToExisting(draft, urls, existingCount: _existing.length)
+          : await widget.controller.applyAiDraft(draft, urls);
+      final uploaded = urls.length - _existing.length;
+      if (uploaded < _files.length) {
+        notes.add('تعذّر رفع ${_files.length - uploaded} صورة — أضفها يدوياً.');
       }
       if (mounted) Navigator.of(context).pop(notes);
     } catch (_) {
@@ -142,11 +148,19 @@ class _AiFillSheetState extends State<_AiFillSheet> {
               'وتراجع كل شيء وتعدّله قبل النشر.',
               style: TextStyle(fontSize: 12.5, color: colors.textSecondary, height: 1.5),
             ),
+            if (widget.controller.isEditing) ...[
+              const SizedBox(height: 6),
+              Text(
+                'وضع التعديل: يحدّث الاسم والوصفين، ويملأ الخصائص الثابتة الفارغة فقط، ويضيف الصور الجديدة. '
+                'لا يغيّر السعر ولا العملة ولا الكمية ولا الخيارات والألوان حفاظاً على الطلبات والمخزون.',
+                style: TextStyle(fontSize: 11.5, color: colors.accent, height: 1.5),
+              ),
+            ],
             const SizedBox(height: 14),
             SizedBox(
               height: 92,
               child: ListView(scrollDirection: Axis.horizontal, children: [
-                if (_files.length < _maxImages)
+                if (_existing.length + _files.length < _maxImages)
                   GestureDetector(
                     onTap: _busy ? null : _pick,
                     child: Container(
@@ -159,8 +173,17 @@ class _AiFillSheetState extends State<_AiFillSheet> {
                       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                         Icon(Icons.add_photo_alternate_outlined, color: colors.accent),
                         const SizedBox(height: 4),
-                        Text('${_files.length}/$_maxImages', style: TextStyle(fontSize: 11, color: colors.textSecondary)),
+                        Text('${_existing.length + _files.length}/$_maxImages', style: TextStyle(fontSize: 11, color: colors.textSecondary)),
                       ]),
+                    ),
+                  ),
+                for (final u in _existing)
+                  Container(
+                    width: 84, margin: const EdgeInsetsDirectional.only(end: 8),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: colors.border),
+                      image: DecorationImage(image: NetworkImage(ImageKitService.productUrl(u)), fit: BoxFit.cover),
                     ),
                   ),
                 for (var i = 0; i < _files.length; i++)
@@ -213,7 +236,7 @@ class _AiFillSheetState extends State<_AiFillSheet> {
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: _files.isEmpty ? null : _run,
+                  onPressed: (_files.isEmpty && _existing.isEmpty) ? null : _run,
                   icon: const Icon(Icons.auto_awesome),
                   label: const Text('حلّل وعبّئ الحقول'),
                 ),

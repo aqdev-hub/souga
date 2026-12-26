@@ -1,5 +1,6 @@
 // lib/screens/customer/cart_screen.dart
 
+import '../../utils/option_labels.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/login_required_dialog.dart';
 import 'package:provider/provider.dart';
@@ -77,7 +78,7 @@ class CartScreen extends StatelessWidget {
                         if (item.variantOptionValues != null && item.variantOptionValues!.isNotEmpty) ...[
                           const SizedBox(height: 2),
                           Text(
-                            item.variantOptionValues!.entries.map((e) => '${e.key}: ${e.value}').join(' • '),
+                            prettyVariantOptions(item.variantOptionValues!).entries.map((e) => '${e.key}: ${e.value}').join(' • '),
                             style: TextStyle(fontSize: 11.5, color: colors.textSecondary),
                           ),
                         ],

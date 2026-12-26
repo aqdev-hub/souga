@@ -1,5 +1,6 @@
 // lib/screens/customer/checkout_screen.dart
 
+import '../../utils/option_labels.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
@@ -363,7 +364,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  /// رسوم الشحن لعملة: تُحسب لكل بائع على حدة (مجموع رسوم منتجاته).
+  /// رسوم الشحن لعملة: تُحسب لكل بائع على حدة (الأعلى + 40٪ من البقية).
   double _feeFor(String code, List<CartItem> items) {
     final bySeller = <String, List<CartItem>>{};
     for (final i in items) {
@@ -608,7 +609,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 if (item.variantOptionValues != null &&
                                     item.variantOptionValues!.isNotEmpty)
                                   Text(
-                                    item.variantOptionValues!.entries
+                                    prettyVariantOptions(item.variantOptionValues!).entries
                                         .map((e) => '${e.key}: ${e.value}')
                                         .join(' • '),
                                     style: TextStyle(

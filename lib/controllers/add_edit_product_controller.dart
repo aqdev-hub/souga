@@ -1041,6 +1041,52 @@ class AddEditProductController extends ChangeNotifier {
 
   /// يطبّق المسودة. [urls] = روابط الصور المرفوعة بنفس ترتيب/فهارس الإرسال للسيرفر.
   /// يعيد ملاحظات عربية قصيرة للبائع (ما لم يُطبَّق أو يحتاج مراجعة).
+  /// صور المنتج الحالية (للتعديل): تُرسل للتحليل كما هي دون إعادة رفع.
+  List<String> aiExistingImageUrls() {
+    final out = <String>[];
+    for (final u in [if (heroUrl != null) heroUrl!, ...itemImageUrls]) {
+      if (u.isNotEmpty && !out.contains(u)) out.add(u);
+    }
+    return out;
+  }
+
+  /// ✅ تطبيق مقترح الذكاء على منتج **قائم** (تعديل) بأمان:
+  ///   يحدّث الاسم والوصفين، ويملأ الخصائص الثابتة الفارغة فقط، ويضيف الصور الجديدة فقط.
+  ///   لا يمسّ: الفئة، السعر، العملة، الكمية، الخيارات/الألوان (variantId) — حفاظاً على الطلبات والمخزون.
+  /// [existingCount] = عدد الصور الحالية في بداية قائمة [urls] (لا تُعاد إضافتها).
+  Future<List<String>> applyAiDraftToExisting(AiProductDraft d, List<String> urls, {required int existingCount}) async {
+    final notes = <String>[];
+    if (d.name.trim().isNotEmpty) nameCtrl.text = d.name.trim();
+    if (d.shortDescription.trim().isNotEmpty) shortDescCtrl.text = d.shortDescription.trim();
+    if (d.longDescription.trim().isNotEmpty) descCtrl.text = d.longDescription.trim();
+
+    var filled = 0;
+    for (final a in d.attributes) {
+      if (a.kind != 'spec') continue;
+      final labels = [for (final v in a.values) if (v.label.trim().isNotEmpty) v.label.trim()];
+      if (labels.isEmpty) continue;
+      final attr = _attrByDisplayName(a.name);
+      if (attr == null || attr.isVariant) continue;
+      if ((attributeValues[attr.key] ?? '').trim().isNotEmpty) continue; // لا نستبدل ما كتبه البائع
+      attributeValues[attr.key] = labels.first;
+      filled++;
+    }
+    if (filled > 0) notes.add('أُضيفت $filled خاصية فارغة — راجعها في خطوة «الخصائص».');
+
+    var added = 0;
+    for (final im in d.images) {
+      if (im.index < existingCount || im.index >= urls.length) continue; // الصور القديمة لا تتكرر
+      final u = urls[im.index];
+      if (itemImageUrls.contains(u) || heroUrl == u) continue;
+      addItemImage(u);
+      added++;
+    }
+    if (added > 0) notes.add('أُضيفت $added صورة جديدة.');
+    notes.add('لم يُغيَّر السعر ولا العملة ولا الكمية ولا الخيارات والألوان.');
+    notifyListeners();
+    return notes;
+  }
+
   Future<List<String>> applyAiDraft(AiProductDraft d, List<String> urls) async {
     final notes = <String>[];
 

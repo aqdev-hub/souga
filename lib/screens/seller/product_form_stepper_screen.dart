@@ -147,6 +147,31 @@ class _ProductFormStepperScreenState extends State<ProductFormStepperScreen> {
     }
   }
 
+  /// ✅ اختيار عدة صور دفعة واحدة ورفعها (5 بالتوازي) مع حفظ الترتيب.
+  Future<void> _pickAndUploadMany(void Function(String url) onUploaded) async {
+    final files = await ImageKitService.pickImages(max: 20);
+    if (files.isEmpty || !mounted) return;
+    final colors = context.colors;
+    setState(() => _controller.uploadingImage = true);
+    var failed = 0;
+    for (var i = 0; i < files.length; i += 5) {
+      final batch = files.skip(i).take(5).toList();
+      final res = await Future.wait(batch.map((f) => ImageKitService.uploadImage(f, 'products')));
+      if (!mounted) return;
+      for (final u in res) {
+        if (u != null && u.isNotEmpty) { onUploaded(u); } else { failed++; }
+      }
+    }
+    if (!mounted) return;
+    setState(() => _controller.uploadingImage = false);
+    if (failed > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('❌ فشل رفع $failed من ${files.length} صورة. أعد إضافتها.'),
+        backgroundColor: colors.error,
+      ));
+    }
+  }
+
   /// ✅ اختيار فيديو (معرض أو كاميرا) ورفعه فعلياً، ثم حفظ رابطه في المنتج.
   Future<void> _pickAndUploadVideo({required bool fromCamera}) async {
     final colors = context.colors;
@@ -377,6 +402,7 @@ class _ProductFormStepperScreenState extends State<ProductFormStepperScreen> {
         return _GalleryStep(
           controller: _controller,
           onPickImage: _pickAndUpload,
+          onPickMany: _pickAndUploadMany,
           onPickVideo: (fromCamera) => _pickAndUploadVideo(fromCamera: fromCamera),
         );
       default:
@@ -649,7 +675,7 @@ class _BasicInfoStepState extends State<_BasicInfoStep> {
             ..hideCurrentSnackBar()
             ..showSnackBar(SnackBar(
               duration: const Duration(seconds: 8),
-              content: Text('✅ تمت التعبئة — راجع الحقول قبل النشر.${notes.isEmpty ? '' : '\n• ${notes.join('\n• ')}'}'),
+              content: Text('✅ تمت المعالجة — راجع الحقول قبل الحفظ.${notes.isEmpty ? '' : '\n• ${notes.join('\n• ')}'}'),
             ));
         }),
         const SizedBox(height: 12),
@@ -867,7 +893,7 @@ class _PricingStockCard extends StatelessWidget {
         NumberWordsHint(controller: controller.shippingFeeCtrl),
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: Text('يُحسب مرة واحدة لكل منتج في الطلب (لا يُضرب في الكمية). حدّده حسب حجم البضاعة.',
+          child: Text('لا يُضرب في الكمية. عند طلب عدة منتجاتك معاً يدفع العميل أعلى رسم كاملاً + 40٪ من رسوم البقية (رحلة توصيل واحدة). حدّده حسب حجم البضاعة.',
               style: TextStyle(fontSize: 11.5, color: colors.textSecondary)),
         ),
         const SizedBox(height: 16),
@@ -1037,7 +1063,8 @@ class _CategorySubDropdown extends StatelessWidget {
 // ═══════════════════════════════════════════════════════════════════════════
 class _AiFillBanner extends StatelessWidget {
   final VoidCallback onTap;
-  const _AiFillBanner({required this.onTap});
+  final bool editing;
+  const _AiFillBanner({required this.onTap, this.editing = false});
 
   @override
   Widget build(BuildContext context) {
@@ -1057,10 +1084,12 @@ class _AiFillBanner extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('عبّئ المنتج تلقائياً بذكاء سوجا',
+              Text(editing ? 'حسّن المنتج بذكاء سوجا' : 'عبّئ المنتج تلقائياً بذكاء سوجا',
                   style: TextStyle(fontWeight: FontWeight.bold, color: colors.textPrimary)),
               const SizedBox(height: 2),
-              Text('ارفع الصور واكتب شرحاً قصيراً وسنعبّئ الفئة والاسم والوصف والخصائص والصور. تراجع قبل النشر.',
+              Text(editing
+                  ? 'حدّث الاسم والوصف واملأ الخصائص الفارغة وأضف صوراً جديدة — دون المساس بالسعر والعملة والكمية والخيارات.'
+                  : 'ارفع الصور واكتب شرحاً قصيراً وسنعبّئ الفئة والاسم والوصف والخصائص والصور. تراجع قبل النشر.',
                   style: TextStyle(fontSize: 12, color: colors.textSecondary, height: 1.4)),
             ]),
           ),
@@ -1864,7 +1893,9 @@ class _GalleryStep extends StatelessWidget {
   final AddEditProductController controller;
   final Future<void> Function(void Function(String url) onUploaded) onPickImage;
   final Future<void> Function(bool fromCamera) onPickVideo;
-  const _GalleryStep({required this.controller, required this.onPickImage, required this.onPickVideo});
+  /// اختيار عدة صور دفعة واحدة (زر «إضافة صورة» في شبكة صور المنتج)
+  final Future<void> Function(void Function(String url) onUploaded) onPickMany;
+  const _GalleryStep({required this.controller, required this.onPickImage, required this.onPickMany, required this.onPickVideo});
 
   void _showVideoLinkDialog(BuildContext context, AddEditProductController controller) {
     final ctrl = TextEditingController(text: controller.videoUrlCtrl.text);
@@ -1944,7 +1975,7 @@ class _GalleryStep extends StatelessWidget {
               GestureDetector(
                 onTap: controller.uploadingImage
                     ? null
-                    : () => onPickImage((url) {
+                    : () => onPickMany((url) {
                           if (controller.heroUrl == null) {
                             controller.setHeroUrl(url);
                           } else {
@@ -1962,7 +1993,7 @@ class _GalleryStep extends StatelessWidget {
                       : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                           Icon(Icons.add_photo_alternate_outlined, color: colors.textHint, size: 24),
                           const SizedBox(height: 4),
-                          Text('إضافة صورة', style: TextStyle(fontSize: 10, color: colors.textHint)),
+                          Text('إضافة صور', style: TextStyle(fontSize: 10, color: colors.textHint)),
                         ]),
                 ),
               ),

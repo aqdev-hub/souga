@@ -1,5 +1,6 @@
 // lib/screens/customer/product_detail_screen.dart
 
+import '../../utils/option_labels.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -149,7 +150,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       final refs = widget.product.optionSets[key] ?? const [];
       final match = refs.where((r) => r.valueId == valueId);
       final label = match.isNotEmpty ? match.first.label : valueId;
-      result[attributeDisplayLabel(key)] = label;
+      result[prettyAttrName(key) ?? attributeDisplayLabel(key)] = prettyOptionValue(label) ?? label;
     }
     return result.isEmpty ? null : result;
   }

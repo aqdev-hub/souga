@@ -1,5 +1,6 @@
 // lib/main.dart
 
+import 'services/server_clock.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -39,6 +40,8 @@ void main() async {
   final seenOnboarding = results[2] as bool;
 
   unawaited(StartupTasks.run());
+  // مزامنة ساعة الخادم لعدّاد «العرض الخاص» (غير حاجبة).
+  unawaited(ServerClock.sync());
   // ✅ تسخين: صفحة المنتجات الأولى (12 فقط) ثم الباقي بالتتابع، قبل بناء الواجهة.
   HomeFeedService.prefetch();
   // ✅ تفعيل استقبال روابط Deep Link (souga://product/ID) — بعد Firebase.

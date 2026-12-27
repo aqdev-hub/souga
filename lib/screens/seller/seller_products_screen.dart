@@ -21,6 +21,8 @@ import '../../utils/search_text.dart';
 import '../../widgets/product_sort_menu.dart';
 import '../../widgets/product/product_gallery_view.dart' show ProductImageFrame;
 import 'product_form_stepper_screen.dart';
+import 'offer_sheet.dart';
+import '../../widgets/offer_widgets.dart';
 import '../../utils/currencies.dart';
 
 // ── أسماء التصنيفات بالعربية — تُستخدم فقط لبناء سياق إعلان الذكاء الاصطناعي ──
@@ -234,21 +236,40 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
                   subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('${formatMoney(p.price)} ${p.currencySymbol}',
                         style: TextStyle(color: colors.primary, fontWeight: FontWeight.bold)),
+                    if (p.isOfferLive && p.dealEndsAt != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Row(children: [
+                          OfferBadge(percent: p.offerPercent),
+                          const SizedBox(width: 6),
+                          OfferMiniTimer(endsAt: p.dealEndsAt!),
+                        ]),
+                      ),
                     Text(p.hasVariants ? 'منتج بمتغيرات' : 'الكمية: ${p.stock}',
                         style: TextStyle(fontSize: 12, color: colors.textSecondary)),
                   ]),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     IconButton(
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.local_fire_department_rounded,
+                          color: p.isOfferLive ? colors.error : colors.textHint),
+                      tooltip: p.isOfferLive ? 'العرض الخاص (فعّال)' : 'عرض خاص بعدّاد',
+                      onPressed: () => showOfferSheet(context, p),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.auto_awesome, color: Color(0xFFE1306C)),
                       tooltip: 'إعلان تسويقي بذكاء سوجا',
                       onPressed: () => _openMarketingAd(context, p),
                     ),
                     IconButton(
+                      visualDensity: VisualDensity.compact,
                       icon: Icon(Icons.edit_outlined, color: colors.primary),
                       tooltip: 'تعديل المنتج',
                       onPressed: () => _openProductForm(context, product: p),
                     ),
                     IconButton(
+                      visualDensity: VisualDensity.compact,
                       icon: Icon(Icons.delete_outline, color: colors.error),
                       onPressed: () => _deleteProduct(context, p.id),
                     ),

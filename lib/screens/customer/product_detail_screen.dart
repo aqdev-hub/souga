@@ -32,6 +32,7 @@ import '../shared/chat_screen.dart';
 import 'cart_screen.dart';
 import '../../services/share_options_sheet.dart';
 import '../../utils/currencies.dart';
+import '../../widgets/offer_widgets.dart';
 
 // ── ثوابت الروابط ─────────────────────────────────────────────────────────────
 
@@ -103,12 +104,19 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   /// وإلا سعر المنتج الأساسي كما كان دائماً (Fallback كامل للمنتجات القديمة).
   double get _effectivePrice =>
       (widget.product.hasVariants && _selectedVariant != null)
-          ? _selectedVariant!.price
+          ? widget.product.offerPriceFor(_selectedVariant!.price) // ✅ العرض الخاص يُطبَّق على سعر التركيبة
           : widget.product.price;
 
+  /// السعر العادي للوحدة المختارة (قبل العرض الخاص) — لسطر السلة وحساب التوفير.
+  double get _regularUnit =>
+      (widget.product.hasVariants && _selectedVariant != null)
+          ? _selectedVariant!.price
+          : widget.product.regularPrice;
+
   /// السعر قبل الخصم للعرض فقط (الخادم يعتمد `price` دائماً): للتركيبة المختارة إن وُجدت
-  /// متغيرات، وإلا للمنتج نفسه. 0 = لا خصم.
+  /// متغيرات، وإلا للمنتج نفسه. 0 = لا خصم. أثناء العرض الخاص الفعّال: المشطوب = السعر العادي.
   double get _displayOriginal {
+    if (widget.product.isOfferLive && _effectivePrice < _regularUnit) return _regularUnit;
     if (widget.product.hasVariants) {
       final v = _selectedVariant;
       return (v != null && v.originalPrice > v.price) ? v.originalPrice : 0;
@@ -332,6 +340,14 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               ]),
             ]),
             // ✅ الوصف المختصر + حالة المنتج + القسم الفرعي المخصّص (تظهر فقط إن وُجدت)
+            // ✅ العرض الخاص: بانر العدّاد (يختفي ويعود السعر العادي عند الانتهاء)
+            if (widget.product.isOfferLive)
+              OfferBanner(
+                product: widget.product,
+                regularUnit: _regularUnit,
+                offerUnit: _effectivePrice,
+                onExpired: () { if (mounted) setState(() {}); },
+              ),
             _ProductQuickInfo(product: widget.product),
             const SizedBox(height: 12),
 
@@ -434,6 +450,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   variantId: _selectedVariant?.id,
                   variantOptionValues: _buildVariantLabelSnapshot(),
                   unitPriceOverride: _effectivePrice,
+                  regularUnitPrice: _regularUnit,
                 );
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                   content: const Text('✅ تم إضافة المنتج للسلة'),
@@ -447,6 +464,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   variantId: _selectedVariant?.id,
                   variantOptionValues: _buildVariantLabelSnapshot(),
                   unitPriceOverride: _effectivePrice,
+                  regularUnitPrice: _regularUnit,
                 );
                 // ✅ الشراء الآن → مباشرة لشاشة السلة بحركة انزلاق (الإرشاد يتابع لزر الإتمام)
                 Navigator.of(context).push(PageRouteBuilder(

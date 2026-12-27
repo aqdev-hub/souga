@@ -119,6 +119,9 @@ class CartProvider extends ChangeNotifier {
     String? variantId,
     Map<String, String>? variantOptionValues,
     double? unitPriceOverride,
+    // ✅ العرض الخاص: السعر العادي للوحدة (للتركيبة المختارة) — يُمرَّر مع [unitPriceOverride]
+    // ليعود السطر للسعر العادي تلقائياً عند انتهاء العرض.
+    double? regularUnitPrice,
   }) {
     final index = _indexOf(product.id, variantId);
     if (index >= 0) {
@@ -140,12 +143,16 @@ class CartProvider extends ChangeNotifier {
         variantId:            variantId,
         variantOptionValues:  variantOptionValues,
         shippingFee: product.shippingFee,
+        offerEndsAt: product.isOfferLive ? product.dealEndsAt : null,
+        regularPrice: product.isOfferLive ? (regularUnitPrice ?? product.regularPrice) : null,
         // شطب السعر القديم فقط عند البيع بسعر المنتج الأساسي (سعر تركيبة مختلف
         // لا يُقارَن بسعر المنتج الأصلي حتى لا يُضلِّل).
-        originalPrice: (unitPriceOverride == null || unitPriceOverride == product.price) &&
-                product.originalPrice != null && product.originalPrice! > product.price
-            ? product.originalPrice
-            : null,
+        originalPrice: product.isOfferLive
+            ? (regularUnitPrice ?? product.regularPrice)
+            : ((unitPriceOverride == null || unitPriceOverride == product.price) &&
+                    product.originalPrice != null && product.originalPrice! > product.price
+                ? product.originalPrice
+                : null),
       ));
     }
     notifyListeners();

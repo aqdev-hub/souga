@@ -2,6 +2,7 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/currencies.dart' show normalizeCurrencySymbol;
+import '../services/server_clock.dart';
 import 'gallery_item_model.dart';
 import 'product_option_ref_model.dart';
 
@@ -9,7 +10,8 @@ class ProductModel {
   final String id;
   final String name;
   final String description;
-  final double price;
+  /// السعر المخزَّن (العادي) كما في Firestore — لا يتغير بالعرض الخاص.
+  final double _price;
   final String category;
   final List<String> images;
   final int stock;
@@ -26,8 +28,21 @@ class ProductModel {
   // ✅ جديد — اختياريان بالكامل (null افتراضياً)، لا يكسران أي منتج قديم:
   // originalPrice: السعر قبل الخصم (لعرض شارة الخصم في بطاقة المنتج).
   // dealEndsAt: نهاية عرض "صفقة اليوم" (لعرض عدّاد تنازلي في قسم العروض).
-  final double? originalPrice;
+  final double? _originalPrice;
   final DateTime? dealEndsAt;
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  ✅ العرض الخاص (Special Offer) — يمدّد نظام dealEndsAt القائم ولا يوازيه.
+  //  offerPercent  : 1..90 نسبة الخصم من السعر العادي (null/0 = لا عرض سعري).
+  //  offerStartsAt : بداية اختيارية (null = بدأ فوراً).
+  //  dealEndsAt    : نهاية العرض (الحقل القديم نفسه).
+  //  السعر المخزَّن يبقى العادي دائماً؛ سعر العرض يُحسب هنا عند القراءة بساعة
+  //  الخادم ([ServerClock])، فينتهي العرض تلقائياً دون أي مهمة خلفية. والخادم
+  //  يطبّق نفس القاعدة بالضبط عند إنشاء الطلب (offer.js)، فالعميل للعرض فقط.
+  //  منتج قديم فيه dealEndsAt بلا offerPercent يبقى بدلالته القديمة (لا يتغير سعره).
+  // ═══════════════════════════════════════════════════════════════════
+  final int offerPercent;
+  final DateTime? offerStartsAt;
   /// رسوم شحن هذا المنتج (بعملة المنتج). null = لم يحدّدها البائع (منتج قديم)
   /// فيُطبَّق الرسم الافتراضي للعملة من إعدادات الطلبات. 0 = شحن مجاني.
   final double? shippingFee;
@@ -91,17 +106,63 @@ class ProductModel {
   /// وُجد، وإلا يسقط تلقائياً (Fallback) لحقل category المسطّح القديم.
   String get effectiveCategoryId => categoryId.isNotEmpty ? categoryId : category;
 
+  static const int kMinOfferPercent = 1;
+  static const int kMaxOfferPercent = 90;
+
+  /// هل العرض الخاص (بنسبة) فعّال الآن؟ (بساعة الخادم)
+  bool get isOfferLive {
+    if (offerPercent < kMinOfferPercent || offerPercent > kMaxOfferPercent) return false;
+    final end = dealEndsAt;
+    if (end == null) return false;
+    final now = ServerClock.now();
+    if (!now.isBefore(end)) return false;
+    final st = offerStartsAt;
+    if (st != null && now.isBefore(st)) return false;
+    return true;
+  }
+
+  /// عرض مجدول لم يبدأ بعد (للبائع: «يبدأ لاحقاً»).
+  bool get isOfferScheduled {
+    final st = offerStartsAt;
+    return offerPercent >= kMinOfferPercent && dealEndsAt != null && st != null &&
+        ServerClock.now().isBefore(st) && ServerClock.now().isBefore(dealEndsAt!);
+  }
+
+  /// تقريب موحّد مع الخادم (offer.js): YER* أعداد صحيحة، وغيره خانتان.
+  double roundMoney(double v) => currencyCode.toUpperCase().startsWith('YER')
+      ? v.roundToDouble()
+      : (v * 100).roundToDouble() / 100;
+
+  /// يطبّق العرض الفعّال على سعر عادي (سعر المنتج أو تركيبته).
+  double offerPriceFor(double regular) {
+    if (!isOfferLive) return regular;
+    final v = roundMoney(regular * (1 - offerPercent / 100));
+    return v > 0 && v < regular ? v : regular;
+  }
+
+  /// السعر العادي المخزَّن.
+  double get regularPrice => _price;
+
+  /// السعر الحالي الفعلي (يشمل العرض الفعّال).
+  double get price => offerPriceFor(_price);
+
+  /// السعر المشطوب: السعر العادي أثناء العرض الفعّال، وإلا originalPrice القديم.
+  double? get originalPrice => isOfferLive && price < _price ? _price : _originalPrice;
+
+  /// قيمة originalPrice المخزَّنة (للحفظ/التعديل فقط).
+  double? get storedOriginalPrice => _originalPrice;
+
   bool get hasDiscount => originalPrice != null && originalPrice! > price;
   int get discountPercent =>
       hasDiscount ? (((originalPrice! - price) / originalPrice!) * 100).round() : 0;
   bool get isActiveDeal =>
-      hasDiscount && dealEndsAt != null && dealEndsAt!.isAfter(DateTime.now());
+      hasDiscount && dealEndsAt != null && ServerClock.now().isBefore(dealEndsAt!);
 
   ProductModel({
     required this.id,
     required this.name,
     required this.description,
-    required this.price,
+    required double price,
     required this.category,
     required this.images,
     required this.stock,
@@ -115,8 +176,10 @@ class ProductModel {
     this.currencyCode   = "SAR",
     this.currencySymbol = "RS",
     required this.createdAt,
-    this.originalPrice,
+    double? originalPrice,
     this.dealEndsAt,
+    this.offerPercent = 0,
+    this.offerStartsAt,
     this.shippingFee,
     this.shortDescription = '',
     this.condition = 'new',
@@ -128,7 +191,8 @@ class ProductModel {
     this.optionSets = const {},
     this.hasVariants = false,
     this.variantKeys = const [],
-  });
+  })  : _price = price,
+        _originalPrice = originalPrice;
 
   String get firstImage => images.isNotEmpty ? images[0] : '';
 
@@ -165,6 +229,8 @@ class ProductModel {
       originalPrice: map['originalPrice'] != null ? (map['originalPrice'] as num).toDouble() : null,
       shippingFee: (map['shippingFee'] is num && (map['shippingFee'] as num) >= 0) ? (map['shippingFee'] as num).toDouble() : null,
       dealEndsAt: map['dealEndsAt'] is Timestamp ? (map['dealEndsAt'] as Timestamp).toDate() : null,
+      offerPercent: (map['offerPercent'] is num) ? (map['offerPercent'] as num).round() : 0,
+      offerStartsAt: map['offerStartsAt'] is Timestamp ? (map['offerStartsAt'] as Timestamp).toDate() : null,
       shortDescription: (map['shortDescription'] ?? '').toString(),
       condition: (map['condition'] ?? 'new').toString(),
       customSubcategory: (map['customSubcategory'] ?? '').toString(),
@@ -195,7 +261,7 @@ class ProductModel {
     return {
       'name': name,
       'description': description,
-      'price': price,
+      'price': _price,
       'category': category,
       'images': images,
       'stock': stock,
@@ -212,8 +278,10 @@ class ProductModel {
       'currencyCode':   currencyCode,
       'currencySymbol': currencySymbol,
       'createdAt': createdAt,
-      if (originalPrice != null) 'originalPrice': originalPrice,
+      if (_originalPrice != null) 'originalPrice': _originalPrice,
       if (dealEndsAt != null) 'dealEndsAt': dealEndsAt,
+      if (offerPercent > 0) 'offerPercent': offerPercent,
+      if (offerStartsAt != null) 'offerStartsAt': offerStartsAt,
       if (shippingFee != null) 'shippingFee': shippingFee,
       if (shortDescription.isNotEmpty) 'shortDescription': shortDescription,
       'condition': condition,
@@ -241,7 +309,7 @@ class ProductModel {
       id: id, sellerId: sellerId, sellerName: sellerName, createdAt: createdAt,
       name: name ?? this.name,
       description: description ?? this.description,
-      price: price ?? this.price,
+      price: price ?? _price,
       category: category ?? this.category,
       images: images ?? this.images,
       stock: stock ?? this.stock,

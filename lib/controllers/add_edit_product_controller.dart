@@ -479,9 +479,9 @@ class AddEditProductController extends ChangeNotifier {
     nameCtrl = TextEditingController(text: p?.name ?? '');
     shortDescCtrl = TextEditingController(text: p?.shortDescription ?? '');
     descCtrl = TextEditingController(text: p?.description ?? '');
-    priceCtrl = TextEditingController(text: p != null ? p.price.toString() : '');
+    priceCtrl = TextEditingController(text: p != null ? p.regularPrice.toString() : '');
     originalPriceCtrl = TextEditingController(
-      text: p?.originalPrice != null ? p!.originalPrice.toString() : '',
+      text: p?.storedOriginalPrice != null ? p!.storedOriginalPrice.toString() : '',
     );
     shippingFeeCtrl = TextEditingController(
       text: p?.shippingFee != null ? (p!.shippingFee! == p.shippingFee!.roundToDouble() ? p.shippingFee!.toInt().toString() : p.shippingFee.toString()) : '',

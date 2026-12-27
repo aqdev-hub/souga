@@ -18,6 +18,7 @@ import '../services/imagekit_service.dart';
 import '../utils/app_colors.dart';
 import 'product/product_gallery_view.dart' show ProductImageFrame;
 import '../utils/currencies.dart';
+import 'offer_widgets.dart';
 
 class ProductCard extends StatelessWidget {
   final ProductModel product;
@@ -33,6 +34,11 @@ class ProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // ✅ العرض الخاص: يعيد بناء البطاقة لحظة انتهاء العرض فيعود السعر العادي فوراً.
+    return OfferExpiryRebuilder(product: product, builder: _card);
+  }
+
+  Widget _card(BuildContext context) {
     final colors = context.colors;
     final imgHeight = isGrid ? 130.0 : 112.0;
 
@@ -103,7 +109,9 @@ class ProductCard extends StatelessWidget {
           ]),
 
           // شارة الخصم (أعلى يمين — RTL: يمين الصورة)
-          if (product.hasDiscount)
+          if (product.isOfferLive)
+            Positioned(top: 8, right: 8, child: OfferBadge(percent: product.offerPercent))
+          else if (product.hasDiscount)
             Positioned(
               top: 8, right: 8,
               child: Container(
@@ -115,6 +123,13 @@ class ProductCard extends StatelessWidget {
                 child: Text('-${product.discountPercent}%',
                     style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
               ),
+            ),
+
+          // عدّاد مصغّر أسفل الصورة أثناء العرض الخاص الفعّال
+          if (product.isOfferLive && product.dealEndsAt != null)
+            Positioned(
+              top: imgHeight - 26, right: 8,
+              child: OfferMiniTimer(endsAt: product.dealEndsAt!),
             ),
 
           // زر المفضلة

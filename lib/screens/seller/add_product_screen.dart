@@ -124,9 +124,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
     if (_isEditing) {
       _nameCtrl.text    = widget.product!.name;
       _descCtrl.text    = widget.product!.description;
-      _priceCtrl.text   = widget.product!.price.toString();
-      if (widget.product!.originalPrice != null) {
-        _originalPriceCtrl.text = widget.product!.originalPrice!.toString();
+      _priceCtrl.text   = widget.product!.regularPrice.toString();
+      if (widget.product!.storedOriginalPrice != null) {
+        _originalPriceCtrl.text = widget.product!.storedOriginalPrice!.toString();
       }
       _stockCtrl.text   = widget.product!.stock.toString();
       _selectedCategory = widget.product!.category;

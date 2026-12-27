@@ -1,5 +1,6 @@
 // lib/models/cart_model.dart
 
+import '../services/server_clock.dart';
 import '../utils/currencies.dart' show normalizeCurrencySymbol;
 
 class CartItem {
@@ -10,7 +11,7 @@ class CartItem {
   // المختارة تحديداً. لا يُعاد حسابه أو ربطه حياً بالمنتج/التركيبة بعد
   // الإضافة — يبقى ثابتاً حتى لو تغيّر سعر المنتج لاحقاً في Firestore،
   // تماماً كما هو مطلوب لسلامة عرض السلة.
-  final double price;
+  final double _price;
   int quantity;
   final String image;
   final String sellerId;
@@ -37,7 +38,14 @@ class CartItem {
 
   /// السعر قبل الخصم وقت الإضافة — للعرض (شطب) فقط، ولا يدخل في أي حساب.
   /// null = لا خصم (وكل عنصر قديم محفوظ يُقرأ هكذا).
-  final double? originalPrice;
+  final double? _originalPrice;
+
+  /// ✅ العرض الخاص: إن أُضيف المنتج أثناء عرض فعّال فهذان يحفظان نهاية العرض
+  /// والسعر العادي، فإذا انتهى العرض والسلة ما زالت مفتوحة عاد [price] تلقائياً
+  /// للسعر العادي (بساعة الخادم) بدل أن يرى العميل سعراً قديماً ثم يُفاجأ عند الطلب.
+  /// كلاهما null لأي عنصر قديم → السلوك القديم كما هو.
+  final DateTime? offerEndsAt;
+  final double? regularPrice;
 
   /// رسوم شحن المنتج وقت الإضافة (تقدير للعرض فقط — السيرفر هو الحَكَم عند الطلب).
   /// null = الرسم الافتراضي للعملة.
@@ -55,9 +63,22 @@ class CartItem {
     this.currencyCode   = 'SAR',
     this.variantId,
     this.variantOptionValues,
-    this.originalPrice,
+    double? originalPrice,
     this.shippingFee,
-  });
+    this.offerEndsAt,
+    this.regularPrice,
+  })  : _price = price,
+        _originalPrice = originalPrice;
+
+  /// هل انتهى عرض هذا السطر؟
+  bool get offerExpired =>
+      offerEndsAt != null && regularPrice != null && !ServerClock.now().isBefore(offerEndsAt!);
+
+  /// سعر الوحدة الحالي: سعر العرض ما دام فعّالاً، وإلا السعر العادي.
+  double get price => offerExpired ? regularPrice! : _price;
+
+  /// السعر المشطوب (للعرض فقط) — يختفي عند انتهاء العرض.
+  double? get originalPrice => offerExpired ? null : _originalPrice;
 
   double get total => price * quantity;
 
@@ -86,6 +107,10 @@ class CartItem {
           : null,
       shippingFee: (map['shippingFee'] is num && (map['shippingFee'] as num) >= 0) ? (map['shippingFee'] as num).toDouble() : null,
       originalPrice: (map['originalPrice'] is num) ? (map['originalPrice'] as num).toDouble() : null,
+      offerEndsAt: (map['offerEndsAt'] is num)
+          ? DateTime.fromMillisecondsSinceEpoch((map['offerEndsAt'] as num).toInt())
+          : null,
+      regularPrice: (map['regularPrice'] is num) ? (map['regularPrice'] as num).toDouble() : null,
     );
   }
 
@@ -93,7 +118,7 @@ class CartItem {
     return {
       'productId':      productId,
       'name':           name,
-      'price':          price,
+      'price':          _price,
       'quantity':       quantity,
       'image':          image,
       'sellerId':       sellerId,
@@ -102,8 +127,10 @@ class CartItem {
       'currencyCode':   currencyCode,
       if (variantId != null) 'variantId': variantId,
       if (variantOptionValues != null) 'variantOptionValues': variantOptionValues,
-      if (originalPrice != null) 'originalPrice': originalPrice,
+      if (_originalPrice != null) 'originalPrice': _originalPrice,
       if (shippingFee != null) 'shippingFee': shippingFee,
+      if (offerEndsAt != null) 'offerEndsAt': offerEndsAt!.millisecondsSinceEpoch,
+      if (regularPrice != null) 'regularPrice': regularPrice,
     };
   }
 }

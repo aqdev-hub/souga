@@ -667,9 +667,10 @@ class _BasicInfoStepState extends State<_BasicInfoStep> {
     final colors = context.colors;
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      // ✅ تعبئة تلقائية بالذكاء الاصطناعي (إضافة منتج جديد فقط؛ الإدخال اليدوي يبقى كما هو)
-      if (!controller.isEditing) ...[
-        _AiFillBanner(onTap: () async {
+      // ✅ تعبئة تلقائية بذكاء سوجا: عند الإضافة تملأ كل شيء، وعند التعديل تحدّث الحقول الآمنة
+      // فقط (الاسم/الوصف/الخصائص الفارغة/الصور) دون المساس بالسعر والمخزون والخيارات.
+      ...[
+        _AiFillBanner(editing: controller.isEditing, onTap: () async {
           final notes = await showAiProductFillSheet(context, controller);
           if (notes == null || !context.mounted) return;
           ScaffoldMessenger.of(context)

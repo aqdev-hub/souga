@@ -991,17 +991,6 @@ abstract class SougaMediaBuilder {
     );
   }
 
-  static void _drawGrad(Canvas c, double x, double y,
-      double w, double h, List<Color> colors, List<double> stops) {
-    c.drawRect(
-      Rect.fromLTWH(x, y, w, h),
-      Paint()
-        ..shader = ui.Gradient.linear(
-            Offset(x, y), Offset(x, y + h),
-            colors, stops),
-    );
-  }
-
   static void _drawCircles(Canvas c, double w, double h,
       {double opacity = 0.05}) {
     final paint = Paint()

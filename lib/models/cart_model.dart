@@ -54,7 +54,7 @@ class CartItem {
   CartItem({
     required this.productId,
     required this.name,
-    required this.price,
+    required double price,
     required this.quantity,
     required this.image,
     required this.sellerId,

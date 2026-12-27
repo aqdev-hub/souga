@@ -68,10 +68,10 @@ class _OfferSheetState extends State<_OfferSheet> {
 
   String _fmtEnd(DateTime t) {
     final l = t.toLocal();
-    return '${l.year}/${_2(l.month)}/${_2(l.day)} ${_2(l.hour)}:${_2(l.minute)}';
+    return '${l.year}/${_two(l.month)}/${_two(l.day)} ${_two(l.hour)}:${_two(l.minute)}';
   }
 
-  String _2(int n) => n.toString().padLeft(2, '0');
+  String _two(int n) => n.toString().padLeft(2, '0');
 
   Future<void> _run(Future<void> Function() job, String done) async {
     if (_busy) return;
@@ -147,7 +147,7 @@ class _OfferSheetState extends State<_OfferSheet> {
             endsAt: end,
             onExpired: () { if (mounted) setState(() {}); },
             builder: (_, r) => Text(
-              'باقي ${r.days} ي ${_2(r.hours)}:${_2(r.minutes)}:${_2(r.seconds)}',
+              'باقي ${r.days} ي ${_two(r.hours)}:${_two(r.minutes)}:${_two(r.seconds)}',
               textDirection: TextDirection.rtl,
               style: TextStyle(color: c.textSecondary, fontSize: 13),
             ),

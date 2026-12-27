@@ -243,12 +243,16 @@ class _OfferBannerState extends State<OfferBanner> with SingleTickerProviderStat
       onExpired: widget.onExpired,
       builder: (ctx, r) {
         // النبض فقط في الساعة الأخيرة وإن لم يُطلب تقليل الحركة.
-        if (r.lastHour && !reduce) {
-          if (!_pulse.isAnimating) _pulse.repeat(reverse: true);
-        } else if (_pulse.isAnimating) {
-          _pulse.stop();
-          _pulse.value = 0;
-        }
+        // (يُؤجَّل لما بعد البناء: تحريك المتحكّم أثناء build يسبب خطأ setState during build)
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          if (r.lastHour && !reduce) {
+            if (!_pulse.isAnimating) _pulse.repeat(reverse: true);
+          } else if (_pulse.isAnimating) {
+            _pulse.stop();
+            _pulse.value = 0;
+          }
+        });
         final hot = r.lastHour;
         final grad = hot ? [c.error, c.warning] : [c.primaryDark, c.primary];
         final headline = hot

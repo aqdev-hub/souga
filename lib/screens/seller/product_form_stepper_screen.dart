@@ -18,6 +18,7 @@
 //   مرئية 3 "النشر"              = بيانات[الوصفان (مختصر + تفصيلي) + مراجعة ونشر]
 
 
+import 'currency_convert_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -815,7 +816,7 @@ class _BasicInfoStepState extends State<_BasicInfoStep> {
 /// اختيار العملة — قائمة منسدلة ببحث ذكي (عربي/إنجليزي/رمز). تُغلق بعد اختيار عملة واحدة.
 Future<void> _showCurrencyPickerSheet(BuildContext context, AddEditProductController controller) async {
   final picked = await showCurrencyPicker(context, selected: controller.selectedCurrency);
-  if (picked != null) controller.setCurrency(picked);
+  if (picked != null && context.mounted) await askAndConvertCurrency(context, controller, picked);
 }
 
 /// ✅ بطاقة السعر والمخزون. منتج بلا خيارات: سعر + سعر قبل الخصم + كمية (مع كتابتها

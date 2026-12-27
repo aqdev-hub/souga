@@ -18,6 +18,7 @@
 //   4) تركيبات SKU      — شرطية: فقط إن فعَّل البائع "له متغيرات" فعلياً واختار قيماً
 //   5) المعرض والمراجعة — دائماً ظاهرة (تُبنى منها gallery/optionSets النهائية)
 
+import '../services/fx_service.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -497,6 +498,35 @@ class AddEditProductController extends ChangeNotifier {
       final matched = kSougaCurrencies.where((c) => c.code == p.currencyCode);
       selectedCurrency = matched.isNotEmpty ? matched.first : kSougaCurrencies.first;
     }
+  }
+
+  /// هل في النموذج أسعار مُدخلة يمكن تحويلها؟ (سعر المنتج أو سعر أي خيار)
+  bool get hasConvertiblePrices =>
+      (double.tryParse(priceCtrl.text.trim()) ?? 0) > 0 ||
+      variantDrafts.any((d) => d.price > 0) ||
+      (double.tryParse(unifiedPriceCtrl.text.trim()) ?? 0) > 0;
+
+  /// ✅ المصارفة: يحوّل كل أسعار النموذج (السعر، قبل الخصم، رسوم الشحن، أسعار الخيارات) من العملة
+  /// الحالية إلى [target] بسعر [q] ويبدّل العملة. التقريب: YER* صحيح، وغيره خانتان. لا يمس
+  /// المخزون ولا نسبة العرض الخاص (نسبية فلا تحتاج تحويلاً). الحفظ يبقى بيد البائع.
+  void convertPricesTo(SougaCurrency target, FxQuote q) {
+    String fmt(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+    double cv(double v) => FxQuote.round(target.code, q.convert(v));
+    void conv(TextEditingController c) {
+      final v = double.tryParse(c.text.trim());
+      if (v != null && v > 0) c.text = fmt(cv(v));
+    }
+    conv(priceCtrl);
+    conv(originalPriceCtrl);
+    conv(shippingFeeCtrl);
+    conv(unifiedPriceCtrl);
+    conv(unifiedOriginalCtrl);
+    for (final d in variantDrafts) {
+      if (d.price > 0) d.price = cv(d.price);
+      if (d.originalPrice > 0) d.originalPrice = cv(d.originalPrice);
+    }
+    // رسوم شحن 0 (مجاني) تبقى 0 لأنها لا تدخل conv (v > 0).
+    setCurrency(target);
   }
 
   void setCurrency(SougaCurrency c) {

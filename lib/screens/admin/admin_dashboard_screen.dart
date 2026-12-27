@@ -1,5 +1,6 @@
 // lib/screens/admin/admin_dashboard_screen.dart
 
+import 'admin_fx_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -201,6 +202,17 @@ class AdminDashboardScreen extends StatelessWidget {
                   context,
                   MaterialPageRoute(
                       builder: (_) => const AdminPayoutsScreen())),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: Icon(Icons.currency_exchange_rounded, color: colors.primary),
+              title: const Text('أسعار صرف الريال اليمني',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text('تعتمدها «المصارفة» عند تحويل أسعار المنتجات'),
+              trailing: Icon(Icons.chevron_left, color: colors.textHint),
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const AdminFxScreen())),
             ),
           ),
           Card(

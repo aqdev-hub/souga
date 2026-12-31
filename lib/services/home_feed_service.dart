@@ -15,10 +15,14 @@ class HomeFeed {
   final List<ProductModel> newest;
   final List<ProductModel> topRated;
   final List<ProductModel> popular;
+  /// «عروض اليوم»: خصم ثابت (سعر قبل الخصم) — بلا عدّاد.
   final List<ProductModel> deals;
+  /// «العروض الخاصة»: خصم بنسبة + عدّاد تنازلي فعّال (الأقرب انتهاءً أولاً).
+  final List<ProductModel> offers;
   const HomeFeed({
     required this.newest, required this.topRated,
     required this.popular, required this.deals,
+    this.offers = const [],
   });
   bool get isEmpty => newest.isEmpty;
 }
@@ -66,7 +70,8 @@ class HomeFeedService {
         .map((d) => ProductModel.fromMap(d.data() as Map<String, dynamic>, d.id))
         .toList();
     if (newestOnly) {
-      return HomeFeed(newest: all.take(10).toList(), topRated: const [], popular: const [], deals: const []);
+      return HomeFeed(newest: all.take(10).toList(), topRated: const [], popular: const [], deals: const [],
+          offers: _offersOf(all));
     }
     final top = all.where((p) => p.rating > 0).toList()
       ..sort((a, b) {
@@ -80,9 +85,17 @@ class HomeFeedService {
       newest:   all.take(10).toList(),
       topRated: top.take(8).toList(),
       popular:  pop.take(8).toList(),
-      deals:    all.where((p) => p.hasDiscount).take(10).toList(),
+      // عروض اليوم = خصم ثابت فقط؛ ما كان عرضاً خاصاً فعّالاً يظهر في قسمه (لا تكرار).
+      deals:    all.where((p) => p.hasClassicDiscount && !p.isOfferLive).take(10).toList(),
+      offers:   _offersOf(all),
     );
   }
+
+  static List<ProductModel> _offersOf(List<ProductModel> all) =>
+      (all.where((p) => p.isOfferLive).toList()
+            ..sort((a, b) => a.dealEndsAt!.compareTo(b.dealEndsAt!)))
+          .take(12)
+          .toList();
 
   // ─── تسريع الإقلاع: عرض مرحلي ───────────────────────────────────────────
   // 1) كاش Firestore المحلي (فوري من التشغيل الثاني فصاعداً)

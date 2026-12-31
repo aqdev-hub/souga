@@ -114,6 +114,9 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
         productImageUrls:   p.images.map(ImageKitService.productFullUrl).toList(),
         productVideoUrl:    sougaFirstVideoUrl(p.gallery),
         currencyCode:       p.currencyCode,
+        offerPercent:       p.isOfferLive ? p.offerPercent : 0,
+        regularPrice:       p.regularPrice.toStringAsFixed(2),
+        offerEndsAt:        p.dealEndsAt,
       ),
     ));
   }

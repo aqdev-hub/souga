@@ -148,6 +148,60 @@ class AiFillResult {
   factory AiFillResult.failure(String e) => AiFillResult._(null, e);
 }
 
+/// عملية تعديل واحدة مُتحقَّق منها من الخادم (addValues | editValue | setSpec | setText | addImages).
+class AiEditOp {
+  final String op;
+  final String attribute;
+  final String kind;            // color | options (لـ addValues)
+  final List<AiEditValue> values;
+  final String from;            // editValue
+  final String to;
+  final String hex;
+  final int? imageIndex;
+  final String value;           // setSpec / setText
+  final String field;           // setText
+  final List<int> imageIndexes; // addImages
+  const AiEditOp({
+    required this.op, this.attribute = '', this.kind = 'color', this.values = const [], this.from = '',
+    this.to = '', this.hex = '', this.imageIndex, this.value = '', this.field = '', this.imageIndexes = const [],
+  });
+
+  factory AiEditOp.fromMap(Map<String, dynamic> m) => AiEditOp(
+        op: (m['op'] ?? '').toString(),
+        attribute: (m['attribute'] ?? '').toString(),
+        kind: (m['kind'] ?? 'color').toString(),
+        values: [
+          for (final v in (m['values'] as List? ?? const []))
+            if (v is Map) AiEditValue((v['label'] ?? '').toString(), (v['hex'] ?? '').toString(), (v['imageIndex'] as num?)?.toInt()),
+        ],
+        from: (m['from'] ?? '').toString(),
+        to: (m['to'] ?? '').toString(),
+        hex: (m['hex'] ?? '').toString(),
+        imageIndex: (m['imageIndex'] as num?)?.toInt(),
+        value: (m['value'] ?? '').toString(),
+        field: (m['field'] ?? '').toString(),
+        imageIndexes: [for (final i in (m['imageIndexes'] as List? ?? const [])) if (i is num) i.toInt()],
+      );
+}
+
+class AiEditValue {
+  final String label;
+  final String hex;
+  final int? imageIndex;
+  const AiEditValue(this.label, this.hex, this.imageIndex);
+}
+
+class AiEditResult {
+  final bool understood;
+  final String question;
+  final String summary;
+  final List<String> warnings;
+  final List<AiEditOp> ops;
+  final String? error;
+  const AiEditResult({this.understood = true, this.question = '', this.summary = '', this.warnings = const [], this.ops = const [], this.error});
+  factory AiEditResult.failure(String e) => AiEditResult(error: e);
+}
+
 class AiProductFillService {
   static const String _serverUrl = ApiClient.serverBaseUrl;
 
@@ -190,6 +244,52 @@ class AiProductFillService {
     } catch (e) {
       debugPrint('[AiProductFill] error: $e');
       return AiFillResult.failure('تعذّر الاتصال بالخادم. تحقق من الإنترنت وحاول مجدداً.');
+    }
+  }
+
+  /// ✅ تعديل موجَّه لمنتج قائم: يرسل طلب البائع + لقطة المنتج الحالية + الصور، ويعيد «عمليات» محدودة فقط.
+  /// [imageUrls] = الصور الحالية ثم الجديدة؛ [newImageIndexes] = فهارس الجديدة منها.
+  static Future<AiEditResult> edit({
+    required String instruction,
+    required List<String> imageUrls,
+    required Map<String, dynamic> current,
+    required List<int> newImageIndexes,
+  }) async {
+    try {
+      final res = await http.post(
+        Uri.parse('$_serverUrl/ai-edit-product'),
+        headers: await ApiClient.authHeaders(),
+        body: jsonEncode({
+          'instruction': instruction,
+          'imageUrls': imageUrls,
+          'current': current,
+          'newImageIndexes': newImageIndexes,
+        }),
+      ).timeout(const Duration(seconds: 100));
+      if (res.statusCode == 401 || res.statusCode == 403 || res.statusCode == 429) {
+        return AiEditResult.failure(ApiClient.friendlyAuthError(res.statusCode));
+      }
+      if (res.statusCode != 200) {
+        var msg = 'تعذّر تنفيذ التعديل الآن. حاول لاحقاً أو عدّل يدوياً.';
+        try {
+          final m = (jsonDecode(res.body) as Map<String, dynamic>)['message'];
+          if (m is String && m.isNotEmpty) msg = m;
+        } catch (_) {}
+        return AiEditResult.failure(msg);
+      }
+      final e = (jsonDecode(res.body) as Map<String, dynamic>)['edit'];
+      if (e is! Map) return AiEditResult.failure('لم تصل نتيجة صالحة. حاول مجدداً.');
+      final m = Map<String, dynamic>.from(e);
+      return AiEditResult(
+        understood: m['understood'] != false,
+        question: (m['question'] ?? '').toString(),
+        summary: (m['summary'] ?? '').toString(),
+        warnings: [for (final w in (m['warnings'] as List? ?? const [])) w.toString()],
+        ops: [for (final o in (m['ops'] as List? ?? const [])) if (o is Map) AiEditOp.fromMap(Map<String, dynamic>.from(o))],
+      );
+    } catch (e) {
+      debugPrint('[AiProductFill.edit] error: $e');
+      return AiEditResult.failure('تعذّر الاتصال بالخادم. تحقق من الإنترنت وحاول مجدداً.');
     }
   }
 }

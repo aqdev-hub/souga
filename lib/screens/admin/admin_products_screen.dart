@@ -320,6 +320,9 @@ class _ProductAdminCard extends StatelessWidget {
         productImageUrls:   product.images.map(ImageKitService.productFullUrl).toList(),
         productVideoUrl:    sougaFirstVideoUrl(product.gallery),
         currencyCode:       product.currencyCode,
+        offerPercent:       product.isOfferLive ? product.offerPercent : 0,
+        regularPrice:       product.regularPrice.toStringAsFixed(2),
+        offerEndsAt:        product.dealEndsAt,
       ),
     ));
   }
@@ -528,6 +531,9 @@ class _ProductAdminCard extends StatelessWidget {
         adText:             '',
         productDescription: product.description,
         videoUrl:           sougaFirstVideoUrl(product.gallery),
+        offerPercent:       product.isOfferLive ? product.offerPercent : 0,
+        regularPrice:       product.regularPrice.toStringAsFixed(2),
+        offerEndsAt:        product.dealEndsAt,
       ),
     );
   }

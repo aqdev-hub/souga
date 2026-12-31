@@ -152,6 +152,10 @@ class ProductModel {
   /// قيمة originalPrice المخزَّنة (للحفظ/التعديل فقط).
   double? get storedOriginalPrice => _originalPrice;
 
+  /// خصم «كلاسيكي» ثابت: سعر قبل الخصم مخزَّن أعلى من السعر العادي (بلا عدّاد ولا نسبة).
+  /// هذا ما يظهر في «عروض اليوم». أما «العرض الخاص» فله قسمه ([isOfferLive]).
+  bool get hasClassicDiscount => _originalPrice != null && _originalPrice! > _price;
+
   bool get hasDiscount => originalPrice != null && originalPrice! > price;
   int get discountPercent =>
       hasDiscount ? (((originalPrice! - price) / originalPrice!) * 100).round() : 0;

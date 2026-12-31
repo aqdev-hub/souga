@@ -26,6 +26,7 @@ import 'package:share_plus/share_plus.dart';
 import '../models/gallery_item_model.dart';
 import '../utils/currencies.dart' show formatMoney;
 import 'imagekit_service.dart';
+import 'server_clock.dart';
 import 'update_service.dart';
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -67,6 +68,31 @@ class ShareProductData {
   /// رابط فيديو المنتج (فارغ = لا يوجد فيديو)
   final String       videoUrl;
 
+  /// ✅ العرض الخاص (كلها اختيارية؛ الافتراضي = بلا عرض فيبقى كل شيء كما كان):
+  ///   [offerPercent] نسبة الخصم، [regularPrice] السعر قبل العرض، [offerEndsAt] نهاية العرض.
+  ///   لا يُعتبر عرضاً إلا إن لم تنتهِ مدّته لحظة المشاركة ([isOffer]).
+  final int          offerPercent;
+  final String       regularPrice;
+  final DateTime?    offerEndsAt;
+
+  bool get isOffer =>
+      offerPercent > 0 && offerEndsAt != null && ServerClock.now().isBefore(offerEndsAt!);
+
+  /// السعر العادي منسّقاً (للعرض بجانب سعر العرض).
+  String get regularPriceText {
+    final v = double.tryParse(regularPrice.replaceAll(',', '').trim());
+    return v == null ? regularPrice : formatMoney(v);
+  }
+
+  /// موعد الانتهاء كنص ثابت (الصور والنصوص لا تعدّ تنازلياً): «31/12 18:30» بتوقيت الجهاز.
+  String get offerEndsText {
+    final e = offerEndsAt;
+    if (e == null) return '';
+    final l = e.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${l.day}/${l.month} ${two(l.hour)}:${two(l.minute)}';
+  }
+
   /// السعر منسّقاً للعرض: فواصل آلاف وبلا «.00» (40000.00 ← 40,000).
   String get priceText {
     final v = double.tryParse(productPrice.replaceAll(',', '').trim());
@@ -84,6 +110,9 @@ class ShareProductData {
     this.adText              = '',
     this.productDescription  = '',
     this.videoUrl            = '',
+    this.offerPercent        = 0,
+    this.regularPrice        = '',
+    this.offerEndsAt,
   });
 
   // ── رابط المنتج — مصدر واحد لا يتغيّر ─────────────────────────────────
@@ -107,6 +136,7 @@ class SougaAdText {
     if (prefix != null && prefix.isNotEmpty) {
       buf.writeln(prefix);
     }
+    if (d.isOffer) buf.writeln('⚡ عرض خاص لفترة محدودة — وفّر ${d.offerPercent}٪');
     buf.writeln(_hook());
     final blurb = _blurb();
     if (blurb.isNotEmpty) {
@@ -115,21 +145,33 @@ class SougaAdText {
     }
     buf.writeln();
     buf.writeln(line);
-    buf.writeln('💰 السعر: ${d.priceText} ${d.currencySymbol}');
+    if (d.isOffer) {
+      // العرض الخاص: السعر الجديد + السابق + نسبة الخصم + موعد الانتهاء الحقيقي (لا كميات وهمية)
+      buf.writeln('🔥 السعر الآن: ${d.priceText} ${d.currencySymbol}  (خصم ${d.offerPercent}٪)');
+      if (d.regularPrice.isNotEmpty) buf.writeln('🏷️ بدلاً من: ${d.regularPriceText} ${d.currencySymbol}');
+      buf.writeln('⏳ العرض ينتهي: ${d.offerEndsText} — وبعدها يعود السعر العادي');
+    } else {
+      buf.writeln('💰 السعر: ${d.priceText} ${d.currencySymbol}');
+    }
     if (d.storeName.isNotEmpty) buf.writeln('🏪 المتجر: ${d.storeName}');
     buf.writeln('🛡️ اطلب بسهولة وأمان من تطبيق سوجا');
     buf.writeln(line);
     buf.writeln();
-    buf.writeln(forStory ? '👇 اطلبه الآن قبل نفاد الكمية' : '🛒 اطلب الآن من هنا:');
+    // دعوة قصيرة مناسبة للسياق: عرض مؤقت ≠ منتج عادي ≠ ستوري/ريل (الرابط للضغط/النسخ)
+    if (d.isOffer) {
+      buf.writeln(forStory ? '⚡ اضغط الرابط قبل انتهاء العرض 👇' : '⚡ اطلبه الآن قبل انتهاء العرض 👇');
+    } else {
+      buf.writeln(forStory ? '👇 اضغط للطلب أو الاستفسار' : '🛒 للطلب أو الاستفسار 👇');
+    }
     buf.writeln(d.webLink);
     buf.writeln();
-    buf.writeln('📲 حمّل تطبيق سوجا مباشرة:');
+    buf.writeln(d.isOffer ? '📲 حمّل تطبيق سوجا واطلب بضغطة واحدة:' : '📲 حمّل تطبيق سوجا وتسوّق بسهولة:');
     buf.write(sougaApkUrl());
     if (forReel || forStory) {
       final tag = d.productName.trim().split(RegExp(r'\s+')).where((w) => w.length > 2).take(2).join('_');
       buf.writeln();
       buf.writeln();
-      buf.write('#سوجا #تسوق_اونلاين #اليمن${tag.isNotEmpty ? ' #$tag' : ''}');
+      buf.write('#سوجا #تسوق_اونلاين #اليمن${d.isOffer ? ' #عرض_خاص #تخفيضات' : ''}${tag.isNotEmpty ? ' #$tag' : ''}');
     }
     return buf.toString().trim();
   }
@@ -658,8 +700,12 @@ abstract class SougaMediaBuilder {
           Paint()..color = const Color(0x1F000000)..style = PaintingStyle.stroke..strokeWidth = 1.5);
 
       // شارة السعر: أعلى الصورة (أعلى اليمين) كي لا تحجب الصور المصغّرة في أسفلها
-      _drawBadge(c, '${d.priceText} ${d.currencySymbol}',
-          imgRect.right - 400, imgRect.top + 18, 380, 86, _kGold, _kDark);
+      if (d.isOffer) {
+        _drawOfferStack(c, d, imgRect.right - 400, imgRect.top + 18, 380);
+      } else {
+        _drawBadge(c, '${d.priceText} ${d.currencySymbol}',
+            imgRect.right - 400, imgRect.top + 18, 380, 86, _kGold, _kDark);
+      }
 
       // اسم المنتج
       _drawText(c, d.productName, 80, 955, W - 160, 48, _kDark,
@@ -670,9 +716,12 @@ abstract class SougaMediaBuilder {
       c.drawRRect(RRect.fromRectAndRadius(cta, const Radius.circular(30)),
           Paint()..shader = ui.Gradient.linear(
               cta.centerLeft, cta.centerRight, [_kCrimson, _kCrimsonD]));
-      _drawText(c, '🛒  اطلب الآن من سوجا', cta.left + 20, cta.top + (cta.height - 52) / 2,
+      _drawText(c, d.isOffer ? '⚡  اطلبه قبل انتهاء العرض' : '🛒  اطلب الآن من سوجا', cta.left + 20, cta.top + (cta.height - 52) / 2,
           cta.width - 40, 46, Colors.white, FontWeight.bold, TextAlign.center, 1);
-      _drawText(c, _kSiteHost, 80, 1226, W - 160, 30,
+      // توجيه قصير تحت الزر: الرابط في وصف المنشور (للطلب/الاستفسار/تحميل التطبيق)
+      _drawText(c, d.isOffer ? '👇 الرابط في الوصف — للطلب قبل انتهاء الوقت' : '👇 الرابط في الوصف — للطلب أو الاستفسار',
+          80, 1228, W - 160, 34, _kCrimson, FontWeight.bold, TextAlign.center, 1);
+      _drawText(c, '📲 حمّل تطبيق سوجا • $_kSiteHost', 80, 1282, W - 160, 28,
           const Color(0xFF6B6B78), FontWeight.w600, TextAlign.center, 1);
 
       return await _savePicture(rec, W.toInt(), H.toInt(), 'single');
@@ -744,6 +793,9 @@ abstract class SougaMediaBuilder {
         );
       }
 
+      // العرض الخاص: الشريط ولوحة الانتهاء أعلى يمين الصورة
+      if (d.isOffer) _drawOfferStack(c, d, 572, 358, 400, withPrice: false);
+
       // اسم المتجر — أعلى
       if (d.storeName.isNotEmpty) {
         _drawText(c, d.storeName, 80, 230, W - 160, 46,
@@ -765,7 +817,10 @@ abstract class SougaMediaBuilder {
           80, 1470, 460, 90, _kGold, _kDark);
 
       // زر CTA
-      _drawCta(c, '🛒  اطلب الآن', 80, 1640, W - 160, 100);
+      _drawCta(c, d.isOffer ? '⚡  اطلبه قبل انتهاء العرض' : '🛒  اطلب الآن', 80, 1640, W - 160, 100);
+      // توجيه إلى ملصق الرابط في الستوري/الحالة
+      _drawText(c, d.isOffer ? '👆 اضغط الرابط قبل انتهاء العرض' : '👆 اضغط الرابط للطلب أو الاستفسار',
+          80, 1762, W - 160, 36, Colors.white, FontWeight.bold, TextAlign.center, 1);
 
       // شعار Souga
       _drawText(c, 'Souga سوجا', W - 280, H - 72, 260, 26,
@@ -823,8 +878,9 @@ abstract class SougaMediaBuilder {
         }
         _drawText(c, d.productName, 60, 190, W - 120, 64, Colors.white, FontWeight.bold, TextAlign.center, 2);
         if (imgs.isNotEmpty) _reelStage(c, imgs[0], const Rect.fromLTWH(70, 400, W - 140, 960));
+        if (d.isOffer) _drawOfferStack(c, d, W - 70 - 416, 416, 400, withPrice: false);
         _drawBadge(c, price, (W - 520) / 2, 1290, 520, 104, _kGold, _kDark);
-        _drawText(c, 'شاهد حتى النهاية 👇', 60, 1470, W - 120, 44,
+        _drawText(c, d.isOffer ? '⚡ عرض خاص لفترة محدودة 👇' : 'شاهد حتى النهاية 👇', 60, 1470, W - 120, 44,
             Colors.white.withValues(alpha: 0.9), FontWeight.bold, TextAlign.center, 1);
         _drawText(c, 'اطلبه من تطبيق سوجا — الدفع عند الاستلام', 60, 1545, W - 120, 32,
             Colors.white.withValues(alpha: 0.65), FontWeight.w600, TextAlign.center, 1);
@@ -845,6 +901,9 @@ abstract class SougaMediaBuilder {
             final r = Rect.fromLTWH(70 + (i % 2) * (cw + gap), 260 + (i ~/ 2) * (ch + gap), cw, ch);
             _reelStage(c, show[i], r, radius: 28, shadow: false);
           }
+        }
+        if (d.isOffer) {
+          _drawText(c, '⏳ ينتهي ${d.offerEndsText}', 60, 1420, W - 120, 44, _kGold, FontWeight.bold, TextAlign.center, 1);
         }
         _drawBadge(c, price, (W - 520) / 2, 1500, 520, 104, _kGold, _kDark);
       });
@@ -898,16 +957,16 @@ abstract class SougaMediaBuilder {
       await frame(5, 'اطلب الآن', (c) {
         _drawBg(c, W, H, [_kCrimson, _kCrimsonD, _kDark], [0.0, 0.5, 1.0]);
         _drawCircles(c, W, H, opacity: 0.09);
-        _drawText(c, 'لا تفوّت الفرصة! 🔥', 60, 150, W - 120, 64, Colors.white, FontWeight.bold, TextAlign.center, 1);
+        _drawText(c, d.isOffer ? '⏳ ينتهي ${d.offerEndsText}' : 'لا تفوّت الفرصة! 🔥', 60, 150, W - 120, 64, Colors.white, FontWeight.bold, TextAlign.center, 1);
         _drawText(c, d.productName, 80, 250, W - 160, 42, Colors.white.withValues(alpha: 0.92), FontWeight.w600, TextAlign.center, 2);
         _drawBadge(c, price, (W - 520) / 2, 380, 520, 110, _kGold, _kDark);
-        _drawCta(c, '🛒  اطلب الآن من سوجا', 80, 560, W - 160, 120);
+        _drawCta(c, d.isOffer ? '⚡  اطلبه قبل انتهاء العرض' : '🛒  اطلب الآن من سوجا', 80, 560, W - 160, 120);
         // السهم + التوجيه إلى الوصف
         _drawText(c, '👇', 60, 730, W - 120, 90, Colors.white, FontWeight.bold, TextAlign.center, 1);
         c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(60, 850, W - 120, 210), const Radius.circular(32)),
             Paint()..color = Colors.white.withValues(alpha: 0.16));
-        _drawText(c, 'رابط الطلب وتحميل التطبيق', 80, 880, W - 160, 44, Colors.white, FontWeight.bold, TextAlign.center, 1);
-        _drawText(c, 'في وصف الريل (الوصف / أول تعليق)', 80, 950, W - 160, 38, _kGold, FontWeight.bold, TextAlign.center, 1);
+        _drawText(c, d.isOffer ? 'اطلبه قبل انتهاء العرض' : 'للطلب أو الاستفسار', 80, 880, W - 160, 44, Colors.white, FontWeight.bold, TextAlign.center, 1);
+        _drawText(c, 'الرابط في وصف الريل • حمّل التطبيق', 80, 950, W - 160, 38, _kGold, FontWeight.bold, TextAlign.center, 1);
         // QR لرابط المنتج
         const q = 360.0;
         const qr = Rect.fromLTWH((W - q) / 2, 1110, q, q);
@@ -1019,6 +1078,37 @@ abstract class SougaMediaBuilder {
       ellipsis:      '…',
     )..layout(minWidth: maxW, maxWidth: maxW);
     tp.paint(c, Offset(x, y));
+  }
+
+  /// ✅ مجموعة «العرض الخاص» على الصور/الريل: شريط أحمر «⚡ عرض خاص −X٪»، (اختيارياً شارة السعر الذهبية)،
+  /// ثم لوحة داكنة فيها السعر السابق وموعد الانتهاء الحقيقي. ترتيب رأسي، العرض [w] ثابت.
+  static void _drawOfferStack(Canvas c, ShareProductData d, double x, double y, double w,
+      {bool withPrice = true}) {
+    const red1 = Color(0xFFE8203F);
+    const red2 = Color(0xFFFF7A18);
+    var cy = y;
+    // 1) شريط العرض
+    final tag = Rect.fromLTWH(x, cy, w, 64);
+    c.drawRRect(RRect.fromRectAndRadius(tag, const Radius.circular(22)),
+        Paint()..shader = ui.Gradient.linear(tag.centerLeft, tag.centerRight, [red1, red2]));
+    _drawText(c, '⚡ عرض خاص  −${d.offerPercent}٪', x + 12, cy + 9, w - 24, 42, Colors.white,
+        FontWeight.w900, TextAlign.center, 1);
+    cy += 74;
+    // 2) شارة السعر
+    if (withPrice) {
+      _drawBadge(c, '${d.priceText} ${d.currencySymbol}', x, cy, w, 86, _kGold, _kDark);
+      cy += 96;
+    }
+    // 3) لوحة السعر السابق + الانتهاء
+    final info = Rect.fromLTWH(x, cy, w, 96);
+    c.drawRRect(RRect.fromRectAndRadius(info, const Radius.circular(20)),
+        Paint()..color = const Color(0xE60D0D1A));
+    if (d.regularPrice.isNotEmpty) {
+      _drawText(c, 'بدلاً من ${d.regularPriceText} ${d.currencySymbol}', x + 10, cy + 10, w - 20, 30,
+          Colors.white.withValues(alpha: 0.75), FontWeight.w600, TextAlign.center, 1);
+    }
+    _drawText(c, '⏳ ينتهي ${d.offerEndsText}', x + 10, cy + 50, w - 20, 34, _kGold,
+        FontWeight.bold, TextAlign.center, 1);
   }
 
   static void _drawBadge(Canvas c, String text,

@@ -207,6 +207,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         adText:             '', // لا يوجد نص من Gemini هنا — يُبنى تلقائياً
         productDescription: p.description,
         videoUrl:           sougaFirstVideoUrl(p.gallery),
+        offerPercent:       p.isOfferLive ? p.offerPercent : 0,
+        regularPrice:       p.regularPrice.toStringAsFixed(2),
+        offerEndsAt:        p.dealEndsAt,
       ),
     );
   }

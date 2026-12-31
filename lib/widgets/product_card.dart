@@ -42,6 +42,13 @@ class ProductCard extends StatelessWidget {
     final colors = context.colors;
     final imgHeight = isGrid ? 130.0 : 112.0;
 
+    final live = product.isOfferLive;
+
+    // ── بنية البطاقة (مرتبة ومنتظمة) ─────────────────────────────────────
+    //  [صورة بنسبة ثابتة]  شارة الخصم (يمين) • المفضلة (يسار) • عدّاد العرض الخاص (أسفل يسار الصورة)
+    //  [اسم المنتج: سطران بارتفاع محجوز ← كل البطاقات متساوية]
+    //  [السعر الحالي + الرمز]                                   ← سطر واحد لا يلتف ولا يتداخل (FittedBox)
+    //  [السعر القديم مشطوباً + نسبة التوفير]  |  [تقييم أو اسم البائع]   [زر السلة]
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -50,9 +57,11 @@ class ProductCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: colors.surface,
           borderRadius: BorderRadius.circular(18),
+          // العرض الخاص: إطار أحمر خفيف يميّزه عن بقية البطاقات
+          border: live ? Border.all(color: colors.error.withValues(alpha: 0.45), width: 1.2) : null,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.07),
+              color: (live ? colors.error : Colors.black).withValues(alpha: live ? 0.14 : 0.07),
               blurRadius: 12,
               offset: const Offset(0, 4),
             ),
@@ -61,88 +70,112 @@ class ProductCard extends StatelessWidget {
         child: Stack(children: [
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(17)),
               child: _buildImage(context, isGrid ? double.infinity : 168, imgHeight),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(product.name, maxLines: 2, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600,
-                          color: colors.textPrimary, height: 1.25)),
-                  const SizedBox(height: 6),
-                  Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Text('${formatMoney(product.price)} ${product.currencySymbol}',
-                        style: TextStyle(fontSize: isGrid ? 15 : 14,
-                            fontWeight: FontWeight.bold, color: colors.primary)),
-                    if (product.hasDiscount) ...[
-                      const SizedBox(width: 6),
-                      Text(formatMoney(product.originalPrice!),
-                          style: TextStyle(fontSize: 11, color: colors.textHint,
-                              decoration: TextDecoration.lineThrough)),
-                    ],
-                  ]),
-                  const SizedBox(height: 4),
-                  Row(children: [
-                    if (product.rating > 0) ...[
-                      Icon(Icons.star_rounded, size: 13, color: colors.accent),
-                      const SizedBox(width: 2),
-                      Text(product.rating.toStringAsFixed(1),
-                          style: TextStyle(fontSize: 11, color: colors.textSecondary,
-                              fontWeight: FontWeight.w600)),
-                      if (product.reviewCount > 0) ...[
-                        const SizedBox(width: 2),
-                        Text('(${product.reviewCount})',
-                            style: TextStyle(fontSize: 10, color: colors.textHint)),
-                      ],
-                    ] else
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // اسم المنتج: ارتفاع سطرين محجوز دائماً (13 × 1.25 × 2)
+                    SizedBox(
+                      height: 33,
+                      child: Text(product.name, maxLines: 2, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600,
+                              color: colors.textPrimary, height: 1.25)),
+                    ),
+                    const SizedBox(height: 5),
+                    Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                       Expanded(
-                        child: Text(product.sellerName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 10, color: colors.textSecondary)),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          // السعر الحالي — سطر واحد يتقلّص تلقائياً بدل أن يتجاوز عرض البطاقة
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline,
+                                textBaseline: TextBaseline.alphabetic, children: [
+                              Text(formatMoney(product.price),
+                                  style: TextStyle(fontSize: isGrid ? 16 : 15, fontWeight: FontWeight.w800,
+                                      color: live ? colors.error : colors.primary)),
+                              const SizedBox(width: 3),
+                              Text(product.currencySymbol,
+                                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600,
+                                      color: live ? colors.error : colors.primary)),
+                            ]),
+                          ),
+                          const SizedBox(height: 2),
+                          // السعر قبل الخصم + نسبة الخصم، أو التقييم/البائع إن لم يوجد خصم
+                          SizedBox(height: 16, child: _secondaryLine(colors)),
+                        ]),
                       ),
-                  ]),
-                ],
+                      const SizedBox(width: 6),
+                      _QuickAddButton(product: product),
+                    ]),
+                  ],
+                ),
               ),
             ),
           ]),
 
-          // شارة الخصم (أعلى يمين — RTL: يمين الصورة)
-          if (product.isOfferLive)
+          // شارة الخصم (أعلى يمين الصورة)
+          if (live)
             Positioned(top: 8, right: 8, child: OfferBadge(percent: product.offerPercent))
           else if (product.hasDiscount)
             Positioned(
               top: 8, right: 8,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: colors.error,
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                decoration: BoxDecoration(color: colors.error, borderRadius: BorderRadius.circular(8)),
                 child: Text('-${product.discountPercent}%',
                     style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
               ),
             ),
 
-          // عدّاد مصغّر أسفل الصورة أثناء العرض الخاص الفعّال
-          if (product.isOfferLive && product.dealEndsAt != null)
+          // عدّاد العرض الخاص — الزاوية السفلية اليسرى للصورة
+          if (live && product.dealEndsAt != null)
             Positioned(
-              top: imgHeight - 26, right: 8,
+              top: imgHeight - 28, left: 8,
               child: OfferMiniTimer(endsAt: product.dealEndsAt!),
             ),
 
           // زر المفضلة
           Positioned(top: 6, left: 6, child: _FavoriteButton(product: product)),
-
-          // زر إضافة سريعة للسلة — أسفل يسار الصورة
-          Positioned(
-            bottom: imgHeight + 6, left: 6,
-            child: _QuickAddButton(product: product),
-          ),
         ]),
       ),
     );
+  }
+
+  /// السطر الثانوي: [سعر قديم مشطوب + «وفّرت X٪»] إن وُجد خصم، وإلا [تقييم] أو اسم البائع.
+  Widget _secondaryLine(SougaColors colors) {
+    if (product.hasDiscount) {
+      return Row(children: [
+        Flexible(
+          child: Text(formatMoney(product.originalPrice!),
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: colors.textHint,
+                  decoration: TextDecoration.lineThrough)),
+        ),
+        const SizedBox(width: 6),
+        Text('وفّر ${product.discountPercent}%',
+            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: colors.success)),
+      ]);
+    }
+    if (product.rating > 0) {
+      return Row(children: [
+        Icon(Icons.star_rounded, size: 13, color: colors.accent),
+        const SizedBox(width: 2),
+        Text(product.rating.toStringAsFixed(1),
+            style: TextStyle(fontSize: 11, color: colors.textSecondary, fontWeight: FontWeight.w600)),
+        if (product.reviewCount > 0) ...[
+          const SizedBox(width: 2),
+          Text('(${product.reviewCount})', style: TextStyle(fontSize: 10, color: colors.textHint)),
+        ],
+      ]);
+    }
+    return Text(product.sellerName, maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 10.5, color: colors.textSecondary));
   }
 
   Widget _buildImage(BuildContext context, double width, double height) {

@@ -38,6 +38,8 @@ import '../../models/product_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/cart_provider.dart';
 import '../../services/home_feed_service.dart';
+import '../../services/server_clock.dart';
+import '../../widgets/offer_widgets.dart';
 import '../../services/notifications_service.dart';
 import '../../utils/app_colors.dart';
 import '../../utils/categories.dart';
@@ -173,10 +175,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   const _RowSkeleton(),
                 ] else ...[
                   // ── عروض اليوم (تظهر فقط إن وُجدت) ──
-                  if (feed.deals.isNotEmpty) ...[
-                    const SizedBox(height: 22),
-                    _FlashDealsSection(deals: feed.deals, onTap: _openProduct),
-                  ],
+                  // العروض الخاصة (عدّاد) + عروض اليوم (خصم ثابت): قسمان منفصلان،
+                  // وأي قسم فارغ يختفي هو ومساحته كلياً.
+                  _HomeDealSections(feed: feed, onTap: _openProduct),
 
                   // ── الأحدث ──
                   const SizedBox(height: 22),
@@ -561,7 +562,7 @@ class _ProductsRow extends StatelessWidget {
     }
     return RepaintBoundary(
       child: SizedBox(
-        height: 232,
+        height: 222,
         child: ListView.builder(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -632,7 +633,161 @@ class _ErrorRetry extends StatelessWidget {
 }
 
 // ═══════════════════════════════════════════════════════════════════════
-//  قسم عروض اليوم (Flash Deals) — يظهر فقط عند وجود صفقات فعلية
+//  قسما العروض في الرئيسية (منفصلان، والفارغ يختفي بمساحته):
+//   1) «⚡ عروض خاصة»: خصم بنسبة + عدّاد تنازلي حقيقي (ProductModel.isOfferLive).
+//   2) «عروض اليوم 🔥»: خصم ثابت (سعر قبل الخصم) بلا عدّاد.
+//  عند انتهاء أقرب عرض خاص يُعاد الترتيب فوراً: يختفي المنتج من قسمه ويعود سعره العادي.
+// ═══════════════════════════════════════════════════════════════════════
+class _HomeDealSections extends StatefulWidget {
+  final HomeFeed feed;
+  final void Function(BuildContext, ProductModel) onTap;
+  const _HomeDealSections({required this.feed, required this.onTap});
+
+  @override
+  State<_HomeDealSections> createState() => _HomeDealSectionsState();
+}
+
+class _HomeDealSectionsState extends State<_HomeDealSections> {
+  Timer? _t;
+
+  List<ProductModel> get _offers => widget.feed.offers.where((p) => p.isOfferLive).toList();
+
+  @override
+  void initState() {
+    super.initState();
+    _arm();
+  }
+
+  @override
+  void didUpdateWidget(covariant _HomeDealSections old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.feed, widget.feed)) _arm();
+  }
+
+  void _arm() {
+    _t?.cancel();
+    final offers = _offers;
+    if (offers.isEmpty) return;
+    final first = offers.map((p) => p.dealEndsAt!).reduce((a, b) => a.isBefore(b) ? a : b);
+    var wait = first.difference(ServerClock.now()) + const Duration(milliseconds: 300);
+    if (wait > const Duration(hours: 12)) wait = const Duration(hours: 12);
+    if (wait.isNegative) wait = const Duration(milliseconds: 300);
+    _t = Timer(wait, () {
+      if (!mounted) return;
+      setState(() {});
+      _arm();
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final offers = _offers;
+    final deals = widget.feed.deals.where((p) => !p.isOfferLive && p.hasClassicDiscount).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (offers.isNotEmpty) ...[
+        const SizedBox(height: 22),
+        _SpecialOffersSection(offers: offers, onTap: widget.onTap),
+      ],
+      if (deals.isNotEmpty) ...[
+        const SizedBox(height: 22),
+        _FlashDealsSection(deals: deals, onTap: widget.onTap),
+      ],
+    ]);
+  }
+}
+
+/// ⚡ عروض خاصة — شريط مميّز بتدرّج خفيف + أقرب موعد انتهاء + بطاقات بعدّاد خاص بكل منتج.
+class _SpecialOffersSection extends StatelessWidget {
+  final List<ProductModel> offers;
+  final void Function(BuildContext, ProductModel) onTap;
+  const _SpecialOffersSection({required this.offers, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final nearest = offers.map((p) => p.dealEndsAt!).reduce((a, b) => a.isBefore(b) ? a : b);
+    return Container(
+      padding: const EdgeInsets.only(top: 12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [colors.error.withValues(alpha: 0.10), colors.error.withValues(alpha: 0.0)],
+        ),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('عروض خاصة ⚡',
+                    style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: colors.textPrimary)),
+                const SizedBox(height: 2),
+                Text('أسعار لفترة محدودة وتنتهي بانتهاء العدّاد',
+                    style: TextStyle(fontSize: 11.5, color: colors.textSecondary)),
+              ]),
+            ),
+            _NearestEndChip(endsAt: nearest),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        _ProductsRow(products: offers, onTap: onTap),
+      ]),
+    );
+  }
+}
+
+/// «ينتهي أقرب عرض خلال 02:11:05» — رقم ثابت العرض، من ساعة الخادم.
+class _NearestEndChip extends StatelessWidget {
+  final DateTime endsAt;
+  const _NearestEndChip({required this.endsAt});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return OfferTicker(
+      endsAt: endsAt,
+      builder: (_, r) {
+        final txt = r.days > 0
+            ? '${r.days} ي ${r.hours} س'
+            : '${r.hours.toString().padLeft(2, '0')}:${r.minutes.toString().padLeft(2, '0')}:${r.seconds.toString().padLeft(2, '0')}';
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: colors.error.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: colors.error.withValues(alpha: 0.35)),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('أقرب انتهاء', style: TextStyle(fontSize: 9.5, color: colors.textSecondary)),
+            const SizedBox(height: 1),
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.timer_outlined, size: 13, color: colors.error),
+              const SizedBox(width: 3),
+              Text(txt,
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      color: colors.error,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()])),
+            ]),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  قسم عروض اليوم (خصم ثابت) — يظهر فقط عند وجود منتجات
 // ═══════════════════════════════════════════════════════════════════════
 class _FlashDealsSection extends StatelessWidget {
   final List<ProductModel> deals;
@@ -642,7 +797,9 @@ class _FlashDealsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final withCountdown = deals.where((p) => p.dealEndsAt != null && p.dealEndsAt!.isAfter(DateTime.now())).toList();
+    // دعم قديم: منتجات لها dealEndsAt بلا نسبة تُظهر شريحة عدّاد في العنوان
+    final now = ServerClock.now();
+    final withCountdown = deals.where((p) => p.dealEndsAt != null && p.dealEndsAt!.isAfter(now)).toList();
     final earliestEnd = withCountdown.isEmpty ? null : withCountdown
         .map((p) => p.dealEndsAt!)
         .reduce((a, b) => a.isBefore(b) ? a : b);
@@ -682,7 +839,7 @@ class _CountdownChipState extends State<_CountdownChip> {
 
   void _tick() {
     if (!mounted) return;
-    final diff = widget.endsAt.difference(DateTime.now());
+    final diff = widget.endsAt.difference(ServerClock.now());
     setState(() => _remaining = diff.isNegative ? Duration.zero : diff);
   }
 

@@ -733,7 +733,7 @@ class _BasicInfoStepState extends State<_BasicInfoStep> {
                         ScaffoldMessenger.of(context)
                           ..hideCurrentSnackBar()
                           ..showSnackBar(SnackBar(
-                            content: Text(err ?? '✅ تم إنشاء صورة رئيسية تُظهر ألوان المنتج. صور الألوان الأصلية كما هي.'),
+                            content: Text(err ?? '✅ تم إنشاء صورة رئيسية تُظهر ألوان المنتج. صور الألوان الأصلية كما هي.${controller.compositeNote == null ? '' : '\n${controller.compositeNote}'}'),
                           ));
                       },
                 icon: controller.buildingComposite

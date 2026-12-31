@@ -86,6 +86,33 @@ class _AiFillSheetState extends State<_AiFillSheet> {
         _fail('فشل رفع الصور. تحقق من الاتصال وحاول مجدداً.');
         return;
       }
+      // 2-أ) تعديل موجَّه: في وضع التعديل مع نص مكتوب ينفّذ الذكاء ما طُلب فقط ولا يلمس غيره
+      if (widget.controller.isEditing && _hint.text.trim().isNotEmpty) {
+        if (!mounted) return;
+        setState(() => _status = 'ذكاء سوجا ينفّذ التعديل المطلوب...');
+        final er = await AiProductFillService.edit(
+          instruction: _hint.text.trim(),
+          imageUrls: urls,
+          current: widget.controller.aiCurrentSnapshot(),
+          newImageIndexes: [for (var i = _existing.length; i < urls.length; i++) i],
+        );
+        if (!mounted) return;
+        if (er.error != null) { _fail(er.error!); return; }
+        if (!er.understood || (er.ops.isEmpty && er.question.isNotEmpty)) {
+          _fail(er.question.isNotEmpty ? er.question : 'لم أفهم التعديل المطلوب. أعد صياغته بوضوح.');
+          return;
+        }
+        final notes = await widget.controller.applyAiEditOps(er.ops, urls);
+        final uploaded = urls.length - _existing.length;
+        if (uploaded < _files.length) notes.add('تعذّر رفع ${_files.length - uploaded} صورة — أضفها يدوياً.');
+        final out = <String>[
+          if (er.summary.isNotEmpty) '✅ ${er.summary}' else '✅ نُفّذ التعديل المطلوب فقط.',
+          ...er.warnings,
+          ...notes,
+        ];
+        if (mounted) Navigator.of(context).pop(out);
+        return;
+      }
       // 2) التحليل
       if (!mounted) return;
       setState(() => _status = 'ذكاء سوجا يحلّل المنتج... (قد يستغرق حتى دقيقة)');
@@ -151,8 +178,10 @@ class _AiFillSheetState extends State<_AiFillSheet> {
             if (widget.controller.isEditing) ...[
               const SizedBox(height: 6),
               Text(
-                'وضع التعديل: يحدّث الاسم والوصفين، ويملأ الخصائص الثابتة الفارغة فقط، ويضيف الصور الجديدة. '
-                'لا يغيّر السعر ولا العملة ولا الكمية ولا الخيارات والألوان حفاظاً على الطلبات والمخزون.',
+                'وضع التعديل — اكتب التعديل المطلوب بالضبط (مثال: «أضف اللونين الأزرق والأسود مع صورتيهما» '
+                'أو «غيّر الأحمر إلى عنابي») وأرفق الصور الجديدة، فيُنفَّذ هذا فقط ولا يُمسّ غيره. '
+                'اتركه فارغاً للتحديث الآمن العام (الاسم والوصفان والخصائص الفارغة والصور الجديدة). '
+                'لا يحذف ولا يغيّر السعر أو الكمية أو العملة أو الفئة.',
                 style: TextStyle(fontSize: 11.5, color: colors.accent, height: 1.5),
               ),
             ],
@@ -211,14 +240,17 @@ class _AiFillSheetState extends State<_AiFillSheet> {
             TextField(
               controller: _hint,
               enabled: !_busy,
+              onChanged: (_) => setState(() {}),
               minLines: 3,
               maxLines: 6,
               maxLength: 3000,
-              decoration: const InputDecoration(
-                labelText: 'شرح المنتج (اختياري لكنه يرفع الدقة)',
-                hintText: 'مثال: فستان أطفال، السعر 12500 ريال يمني، المقاسات من 1 إلى 7 سنوات، الكمية 30، الألوان أخضر وبنفسجي، قطن',
+              decoration: InputDecoration(
+                labelText: widget.controller.isEditing ? 'التعديل المطلوب (اختياري)' : 'شرح المنتج (اختياري لكنه يرفع الدقة)',
+                hintText: widget.controller.isEditing
+                    ? 'مثال: أضف اللون الأزرق والأسود مع صورتيهما — أو: غيّر اسم المنتج إلى ...'
+                    : 'مثال: فستان أطفال، السعر 12500 ريال يمني، المقاسات من 1 إلى 7 سنوات، الكمية 30، الألوان أخضر وبنفسجي، قطن',
                 alignLabelWithHint: true,
-                border: OutlineInputBorder(),
+                border: const OutlineInputBorder(),
               ),
             ),
             if (_error != null) ...[
@@ -238,7 +270,7 @@ class _AiFillSheetState extends State<_AiFillSheet> {
                 child: FilledButton.icon(
                   onPressed: (_files.isEmpty && _existing.isEmpty) ? null : _run,
                   icon: const Icon(Icons.auto_awesome),
-                  label: const Text('حلّل وعبّئ الحقول'),
+                  label: Text(widget.controller.isEditing && _hint.text.trim().isNotEmpty ? 'نفّذ التعديل' : 'حلّل وعبّئ الحقول'),
                 ),
               ),
             const SizedBox(height: 4),

@@ -180,7 +180,8 @@ class OfferMiniTimer extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
             decoration: BoxDecoration(
-              color: (r.lastHour ? c.error : c.textPrimary).withValues(alpha: 0.82),
+              // خلفية داكنة ثابتة (لا textPrimary: يصير فاتحاً في الداكن فيضيع النص الأبيض)
+              color: r.lastHour ? c.error : Colors.black.withValues(alpha: 0.72),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [

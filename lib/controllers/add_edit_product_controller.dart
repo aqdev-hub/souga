@@ -1117,6 +1117,132 @@ class AddEditProductController extends ChangeNotifier {
     return notes;
   }
 
+  /// لقطة المنتج الحالية للتعديل الذكي: الاسم والوصفان والخصائص بقيمها المختارة فعلياً (لا غير).
+  Map<String, dynamic> aiCurrentSnapshot() {
+    final attrs = <Map<String, dynamic>>[];
+    for (final a in [..._categoryAttributes, ...customAttributeDefs]) {
+      if (disabledAttrKeys.contains(a.key)) continue;
+      final isColor = a.key == 'color' || a.type == AttributeType.colorSwatch;
+      final values = <Map<String, String>>[];
+      if (a.isVariant) {
+        final sel = selectedVariantValueIds[a.key] ?? const <String>{};
+        for (final v in optionValuesFor(a)) {
+          if (sel.contains(v.id)) values.add({'label': v.label, 'hex': v.hex ?? ''});
+        }
+      } else {
+        final v = (attributeValues[a.key] ?? '').trim();
+        if (v.isNotEmpty) values.add({'label': v, 'hex': ''});
+      }
+      // نُدرج الخاصية إن كان لها قيم، وكذلك «اللون» دائماً ليستطيع النموذج إضافته
+      if (values.isEmpty && !isColor) continue;
+      attrs.add({'name': a.name, 'kind': isColor ? 'color' : (a.isVariant ? 'options' : 'spec'), 'values': values});
+    }
+    return {
+      'name': nameCtrl.text.trim(),
+      'shortDescription': shortDescCtrl.text.trim(),
+      'longDescription': descCtrl.text.trim(),
+      'attributes': attrs,
+    };
+  }
+
+  /// ✅ يطبّق عمليات التعديل الذكي **حرفياً وفقط**: لا حذف، ولا مساس بالسعر/الكمية/العملة/الفئة.
+  /// القيم الموجودة تُعدَّل بنفس id (فتبقى التركيبات والطلبات سليمة). يعيد ملاحظات عربية للبائع.
+  Future<List<String>> applyAiEditOps(List<AiEditOp> ops, List<String> urls) async {
+    final notes = <String>[];
+    String? urlAt(int? i) => (i != null && i >= 0 && i < urls.length) ? urls[i] : null;
+    var newVariantValues = false;
+
+    for (final o in ops) {
+      switch (o.op) {
+        case 'addValues': {
+          final attr = _attrByDisplayName(o.attribute);
+          if (attr == null) { notes.add('تعذّر العثور على خاصية «${o.attribute}» في هذا المنتج.'); break; }
+          for (final v in o.values) {
+            final label = v.label.trim();
+            if (label.isEmpty) continue;
+            var vid = _valueIdByLabel(attr, label);
+            final existed = vid != null;
+            if (!existed) {
+              final isColor = attr.key == 'color' || attr.type == AttributeType.colorSwatch;
+              if (attr.isVariant && isColor) {
+                addColors(attr.key, [_aiColor(AiFillValue(label, v.hex))]);
+              } else if (attr.isVariant) {
+                addVariantValues(attr.key, [label]);
+              } else {
+                addSpecValues(attr.key, [label]);
+              }
+              vid = _valueIdByLabel(attr, label);
+              // addColors يدمج اللون المطابق بالـ hex مع موجود باسم آخر: نبحث به
+              if (vid == null && v.hex.isNotEmpty) {
+                for (final x in optionValuesFor(attr)) {
+                  if ((x.hex ?? '').toUpperCase() == v.hex.toUpperCase()) { vid = x.id; break; }
+                }
+              }
+              if (vid != null && attr.isVariant) newVariantValues = true;
+            } else if (attr.isVariant && !isVariantValueSelected(attr.key, vid)) {
+              toggleVariantValue(attr.key, vid);
+              newVariantValues = true;
+            }
+            final u = urlAt(v.imageIndex);
+            if (u != null) {
+              if (vid == null) {
+                notes.add('تعذّر ربط صورة «$label».');
+              } else if (existed && (valueImageFor(attr.key, vid) ?? '').isNotEmpty) {
+                // لا نستبدل صورة لون موجود لم يُطلب تعديله
+                if (!itemImageUrls.contains(u) && heroUrl != u) addItemImage(u);
+              } else {
+                setValueImage(attr.key, vid, u);
+              }
+            }
+          }
+          break;
+        }
+        case 'editValue': {
+          final attr = _attrByDisplayName(o.attribute);
+          final vid = attr == null ? null : _valueIdByLabel(attr, o.from);
+          if (attr == null || vid == null) { notes.add('لم أجد «${o.from}» ضمن «${o.attribute}» لتعديلها.'); break; }
+          final cur = resolveOptionValue(attr, vid);
+          final label = o.to.trim().isEmpty ? (cur?.label ?? o.from) : o.to.trim();
+          final hexOk = RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(o.hex);
+          final err = editOptionValue(attr.key, vid, label, hex: hexOk ? o.hex.toUpperCase() : null);
+          if (err != null) { notes.add('«${o.from}»: $err'); break; }
+          final u = urlAt(o.imageIndex);
+          if (u != null) setValueImage(attr.key, vid, u);
+          break;
+        }
+        case 'setSpec': {
+          final attr = _attrByDisplayName(o.attribute);
+          if (attr == null || attr.isVariant) { notes.add('«${o.attribute}» ليست خاصية ثابتة؛ عدّلها من خطوة «الخصائص».'); break; }
+          setAttributeValue(attr.key, o.value.trim());
+          break;
+        }
+        case 'setText': {
+          final t = o.value.trim();
+          if (t.isEmpty) break;
+          if (o.field == 'name') {
+            nameCtrl.text = t;
+          } else if (o.field == 'shortDescription') {
+            shortDescCtrl.text = t;
+          } else if (o.field == 'longDescription') {
+            descCtrl.text = t;
+          }
+          break;
+        }
+        case 'addImages': {
+          for (final i in o.imageIndexes) {
+            final u = urlAt(i);
+            if (u == null || itemImageUrls.contains(u) || heroUrl == u || colorImageUrls.containsValue(u)) continue;
+            addItemImage(u);
+          }
+          break;
+        }
+      }
+    }
+    if (newVariantValues) notes.add('راجع سعر وكمية الخيارات الجديدة في خطوة «الخصائص».');
+    notifyListeners();
+    return notes;
+  }
+
   Future<List<String>> applyAiDraft(AiProductDraft d, List<String> urls) async {
     final notes = <String>[];
 
@@ -1294,6 +1420,20 @@ class AddEditProductController extends ChangeNotifier {
         }
       }
       if (!placed) addItemImage(u);
+    }
+
+    // ✅ صورة اللون الأول: كثيراً ما يختارها النموذج «رئيسية» فلا تُربط بلونها.
+    //    نربطها بالأول أيضاً كمدخل مستقل (نفس الرابط، دور مختلف) — فتبقى صورة اللون ثابتة
+    //    حتى لو غيّر البائع الرئيسية لاحقاً.
+    final colorAttr = attributeByKey('color');
+    final hero = heroUrl;
+    if (colorAttr != null && hero != null && hero.isNotEmpty && !colorImageUrls.containsValue(hero)) {
+      final selected = selectedVariantValueIds['color'] ?? const <String>{};
+      final vals = [for (final v in optionValuesFor(colorAttr)) if (selected.contains(v.id)) v];
+      if (vals.isNotEmpty && (colorImageUrls[vals.first.id] ?? '').isEmpty) {
+        colorImageUrls[vals.first.id] = hero;
+        heroColorValueId = vals.first.id;
+      }
     }
 
     notifyListeners();
@@ -1641,15 +1781,63 @@ class AddEditProductController extends ChangeNotifier {
   /// متاح عند وجود صورتين مختلفتين على الأقل لألوان المنتج.
   bool get canBuildCompositeHero => _distinctColorImages.length >= 2;
 
+  /// آخر صورة مركّبة بُنيت في هذه الجلسة، والصورة الرئيسية الأصلية التي بُنيت منها.
+  /// عند إعادة الإنشاء والرئيسية هي المركّبة السابقة نعود إلى مصدرها لا إلى المركّبة (حتى لا تتداخل).
+  String? _compositeUrl;
+  String? _compositeSourceUrl;
+
+  /// valueId للون الذي يُظهره المنتج في الصورة الرئيسية حين لا تطابق أي صورة لون (يضبطه الذكاء الاصطناعي).
+  String? heroColorValueId;
+
+  /// ملاحظة اختيارية بعد الإنشاء (مثلاً: قُصّت الألوان عند تجاوز الحد).
+  String? compositeNote;
+
+  String? _firstColorValueId() {
+    final colorAttr = attributeByKey('color');
+    if (colorAttr == null) return null;
+    for (final v in optionValuesFor(colorAttr)) {
+      if ((colorImageUrls[v.id] ?? '').isNotEmpty) return v.id;
+    }
+    return null;
+  }
+
   /// يبني الصورة المركّبة ويرفعها ويجعلها رئيسية. يُعيد رسالة خطأ أو null عند النجاح.
+  /// ✅ لون المنتج الكبير = لون المنتج في الصورة الرئيسية المختارة قبل الضغط (لا «أول لون» دائماً)،
+  /// وبقية الألوان كلها (حتى [HeroCompositeService.maxCards]) في بطاقات دائرية بنفس الحجم.
   /// صور الألوان الأصلية لا تُمسّ.
   Future<String?> buildCompositeHero() async {
     if (buildingComposite) return null;
+    compositeNote = null;
     final colorImgs = _distinctColorImages;
     if (colorImgs.length < 2) return 'أضف صورتين مختلفتين على الأقل لألوان المنتج أولاً.';
+
+    // ① المصدر: الرئيسية المختارة الآن (أو مصدر المركّبة السابقة إن كانت الرئيسية هي المركّبة)
     final hero = heroUrl?.trim() ?? '';
-    final main = colorImgs.contains(hero) ? hero : colorImgs.first;
-    final others = colorImgs.where((u) => u != main).toList();
+    final main = (hero.isNotEmpty && hero == _compositeUrl && (_compositeSourceUrl ?? '').isNotEmpty)
+        ? _compositeSourceUrl!
+        : (hero.isNotEmpty ? hero : colorImgs.first);
+
+    // ② أي لون يمثّله المنتج الكبير فيُستثنى من الدوائر؟
+    //    صورة لون تطابق المصدر ← لون الرئيسية المعروف (heroColorValueId) ← أول لون.
+    String? excludedUrl;
+    if (colorImgs.contains(main)) {
+      excludedUrl = main;
+    } else {
+      final known = heroColorValueId == null ? null : colorImageUrls[heroColorValueId!];
+      if ((known ?? '').isNotEmpty && colorImgs.contains(known)) {
+        excludedUrl = known;
+      } else {
+        final firstId = _firstColorValueId();
+        excludedUrl = firstId == null ? colorImgs.first : colorImageUrls[firstId];
+      }
+    }
+    var others = colorImgs.where((u) => u != excludedUrl && u != main).toList();
+    if (others.isEmpty) return 'لا توجد ألوان أخرى لعرضها بجانب لون الصورة الرئيسية.';
+    if (others.length > HeroCompositeService.maxCards) {
+      compositeNote = 'ظهر ${HeroCompositeService.maxCards} لوناً من أصل ${others.length} (الحد الأقصى في الصورة).';
+      others = others.take(HeroCompositeService.maxCards).toList();
+    }
+
     buildingComposite = true;
     notifyListeners();
     try {
@@ -1658,7 +1846,12 @@ class AddEditProductController extends ChangeNotifier {
       final url = await ImageKitService.uploadImage(file, 'products');
       try { await file.delete(); } catch (_) {}
       if (url == null || url.isEmpty) return 'تعذّر رفع الصورة المركّبة. حاول مجدداً.';
+      // لو كانت الرئيسية السابقة مركّبة قديمة لا تُستخدم في مكان آخر، يحذفها setHeroUrl تلقائياً.
+      _compositeUrl = url;
+      _compositeSourceUrl = main;
+      final keepColor = heroColorValueId; // لون المصدر يبقى معروفاً لإعادة الإنشاء
       setHeroUrl(url);
+      heroColorValueId = keepColor;
       return null;
     } catch (_) {
       return 'حدث خطأ أثناء تركيب الصورة.';
@@ -1671,6 +1864,7 @@ class AddEditProductController extends ChangeNotifier {
   void setHeroUrl(String url) {
     final oldHero = heroUrl;
     heroUrl = url;
+    heroColorValueId = null; // رئيسية جديدة: لون منتجها غير معروف حتى يُحدَّد (الذكاء/المطابقة بصورة لون)
     // ✅ غلاف المنتج في القوائم/البطاقات = images[0] (ProductModel.firstImage)،
     // فيجب أن تكون الصورة الرئيسية الجديدة أولاً دائماً، وإلا بقي الغلاف القديم.
     images.remove(url);

@@ -18,6 +18,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'share_options_sheet.dart' show showShareOptionsSheet, ShareProductData, SougaAdText;
 import 'api_client.dart';
+import 'server_clock.dart';
 
 // رابط تنزيل التطبيق من الموقع الشخصي
 // ignore: unused_element
@@ -36,6 +37,10 @@ class MarketingService {
     required String category,
     String currencyCode = 'SAR',
     int    maxRetries   = 2,
+    // ✅ العرض الخاص: يوجّه الذكاء لكتابة إعلان مؤقّت/عاجل صادق (بلا كميات أو ضمانات مختلقة)
+    int    offerPercent = 0,
+    String regularPrice = '',
+    String offerEndsText = '',
   }) async {
     Exception? lastErr;
 
@@ -52,6 +57,9 @@ class MarketingService {
             'storeName':          storeName,
             'category':           category,
             'currency':           currencyCode,
+            if (offerPercent > 0) 'offerPercent': offerPercent,
+            if (offerPercent > 0 && regularPrice.isNotEmpty) 'regularPrice': regularPrice,
+            if (offerPercent > 0 && offerEndsText.isNotEmpty) 'offerEndsText': offerEndsText,
           }),
         ).timeout(const Duration(seconds: 60));
 
@@ -185,6 +193,11 @@ class MarketingAdScreen extends StatefulWidget {
   final String productVideoUrl;
   final String currencyCode;
 
+  /// ✅ العرض الخاص (اختياري): نسبة الخصم، السعر قبل العرض، ونهاية العرض.
+  final int       offerPercent;
+  final String    regularPrice;
+  final DateTime? offerEndsAt;
+
   const MarketingAdScreen({
     super.key,
     required this.productId,
@@ -197,6 +210,9 @@ class MarketingAdScreen extends StatefulWidget {
     this.productImageUrls = const [],
     this.productVideoUrl = '',
     this.currencyCode = 'SAR',
+    this.offerPercent = 0,
+    this.regularPrice = '',
+    this.offerEndsAt,
   });
 
   @override
@@ -234,6 +250,16 @@ class _MarketingAdScreenState extends State<MarketingAdScreen>
     super.dispose();
   }
 
+  /// العرض معتبر فقط إن لم ينتهِ لحظة الإنشاء/المشاركة.
+  bool get _offerShown =>
+      widget.offerPercent > 0 && widget.offerEndsAt != null && ServerClock.now().isBefore(widget.offerEndsAt!);
+
+  String _offerEndsText() {
+    final l = widget.offerEndsAt!.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${l.day}/${l.month} ${two(l.hour)}:${two(l.minute)}';
+  }
+
   Future<void> _generate() async {
     if (_loading) { return; }
     setState(() { _loading = true; _content = null; _errorMessage = null; });
@@ -245,6 +271,9 @@ class _MarketingAdScreenState extends State<MarketingAdScreen>
       storeName:          widget.storeName,
       category:           widget.category,
       currencyCode:       widget.currencyCode,
+      offerPercent:       _offerShown ? widget.offerPercent : 0,
+      regularPrice:       widget.regularPrice,
+      offerEndsText:      _offerShown ? _offerEndsText() : '',
     );
 
     if (!mounted) { return; }
@@ -306,6 +335,9 @@ class _MarketingAdScreenState extends State<MarketingAdScreen>
         adText:             adText,
         productDescription: widget.productDescription,
         videoUrl:           widget.productVideoUrl,
+        offerPercent:       _offerShown ? widget.offerPercent : 0,
+        regularPrice:       widget.regularPrice,
+        offerEndsAt:        widget.offerEndsAt,
       ),
     );
   }
@@ -357,6 +389,9 @@ class _MarketingAdScreenState extends State<MarketingAdScreen>
         storeName:      widget.storeName,
          imageUrls:      imageUrls,
         adText:         text,
+        offerPercent:   _offerShown ? widget.offerPercent : 0,
+        regularPrice:   widget.regularPrice,
+        offerEndsAt:    widget.offerEndsAt,
       );
       final fullText = SougaAdText(shareData).build();
       debugPrint('[Marketing] webLink: \$productWebLink');
